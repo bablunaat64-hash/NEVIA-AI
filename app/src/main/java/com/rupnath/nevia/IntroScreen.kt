@@ -80,8 +80,16 @@ private val introPages = listOf(
         "बस एक बार अपनी Gemini key डाल दीजिए। मैं उसे फ़ोन में सुरक्षित रखूँगी, और उसी से सोचूँगी।\n\nKey जुड़ते ही... मैं आपके सवालों पर सोचना शुरू कर दूँगी।\n\nतो चलिए, देखते हैं मैं कितना अच्छा जुड़ पाती हूँ।",
         R.raw.intro_2
     ),
-    IntroPage("फ़ोन Control", "ऐप खोलना, volume, torch, alarm और timer, ये सब मैं संभाल लूँगी।", null),
-    IntroPage("अब शुरू करें", "आगे आपको अपनी Gemini key डालनी होगी, ताकि मैं सोच सकूँ।", null)
+    IntroPage(
+        "Voice और Phone Control",
+        "अब मुझे आपकी आवाज़ सुनने के लिए Microphone चाहिए।\n\nफ़ोन के काम करने के लिए कुछ Permissions भी चाहिए, जैसे call, alarm और volume।\n\nकुछ Permissions आप यहीं दे देंगे, और कुछ के लिए मैं आपको सही Settings में ले चलूँगी।\n\nआपकी इजाज़त के बिना मैं कुछ नहीं करूँगी।",
+        R.raw.intro_3
+    ),
+    IntroPage(
+        "अब शुरू करें",
+        "अब बस आख़िरी कदम है।\n\nआपकी Permissions पूरी हो गईं, और मेरा Setup भी पूरा हो चुका है।\n\nअब मैं आपके लिए तैयार हूँ।",
+        R.raw.intro_4
+    )
 )
 
 private val featureIcons: List<ImageVector> = listOf(
