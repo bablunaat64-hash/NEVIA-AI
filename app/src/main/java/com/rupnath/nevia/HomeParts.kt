@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -18,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -27,32 +27,44 @@ import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.*
 
-private val purple = Brush.verticalGradient(listOf(DeepPink, DeepPurple))
+private val purple = Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8)))
+private val blue = Color(0xFF4C6BFF)
 
-// हल्का lavender background और नरम लहरें
+// गहरा lavender background, कोनों की चमक और लहरें
 fun Modifier.neviaBackground(): Modifier = this
-    .background(Brush.verticalGradient(listOf(LightPink, SoftPink, LightPink)))
+    .background(Brush.verticalGradient(listOf(LightPink, SoftPink, LightPink, SoftPink)))
     .drawBehind {
-        fun wave(y: Float, color: Color) {
+        fun glow(x: Float, y: Float, color: Color) {
+            val center = Offset(size.width * x, size.height * y)
+            val radius = size.width * 0.55f
+            drawCircle(
+                Brush.radialGradient(listOf(color, Color.Transparent), center, radius),
+                radius, center
+            )
+        }
+        fun wave(y: Float, colors: List<Color>) {
             val path = Path().apply {
                 moveTo(0f, size.height * y)
                 cubicTo(
                     size.width * 0.3f, size.height * (y + 0.12f),
                     size.width * 0.65f, size.height * (y - 0.1f),
-                    size.width, size.height * (y - 0.04f)
+                    size.width, size.height * (y - 0.06f)
                 )
-                lineTo(size.width, size.height * (y + 0.12f))
+                lineTo(size.width, size.height * (y + 0.08f))
                 cubicTo(
-                    size.width * 0.6f, size.height * (y + 0.04f),
+                    size.width * 0.6f, size.height * (y + 0.02f),
                     size.width * 0.3f, size.height * (y + 0.2f),
-                    0f, size.height * (y + 0.08f)
+                    0f, size.height * (y + 0.09f)
                 )
                 close()
             }
-            drawPath(path, color)
+            drawPath(path, Brush.horizontalGradient(colors))
         }
-        wave(0.3f, DeepPink.copy(alpha = 0.05f))
-        wave(0.46f, NeonPink.copy(alpha = 0.07f))
+        glow(0f, 0f, DeepPink.copy(alpha = 0.3f))
+        glow(1f, 1f, DeepPink.copy(alpha = 0.35f))
+        glow(0f, 0.55f, blue.copy(alpha = 0.25f))
+        wave(0.29f, listOf(Color.Transparent, DeepPink.copy(alpha = 0.22f)))
+        wave(0.47f, listOf(blue.copy(alpha = 0.3f), NeonPink.copy(alpha = 0.35f)))
     }
 
 @Composable
@@ -66,14 +78,29 @@ fun HomeHeader(onMenu: () -> Unit, onBell: () -> Unit) {
                 modifier = Modifier.drawBehind {
                     drawArc(
                         Brush.horizontalGradient(listOf(DeepPink, NeonPink)),
-                        startAngle = 250f, sweepAngle = 120f, useCenter = false,
-                        topLeft = Offset(size.width * 0.5f, 0f),
-                        size = size.copy(width = size.width * 0.6f),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())
+                        startAngle = 250f, sweepAngle = 130f, useCenter = false,
+                        topLeft = Offset(size.width * 0.52f, 0f),
+                        size = size.copy(width = size.width * 0.56f, height = size.height * 0.8f),
+                        style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round)
                     )
+                    val x = size.width * 0.66f
+                    val y = 3.dp.toPx()
+                    val s = 6.dp.toPx()
+                    val star = Path().apply {
+                        moveTo(x, y - s)
+                        quadraticBezierTo(x, y, x + s, y)
+                        quadraticBezierTo(x, y, x, y + s)
+                        quadraticBezierTo(x, y, x - s, y)
+                        quadraticBezierTo(x, y, x, y - s)
+                        close()
+                    }
+                    drawPath(star, DeepPink)
                 }
             )
-            Text("Your Intelligent Phone Companion", color = Plum, fontSize = 11.sp)
+            Text(
+                "Your Intelligent Phone Companion",
+                color = Plum, fontSize = 11.sp, fontWeight = FontWeight.Bold
+            )
         }
         RoundButton(Icons.Rounded.Notifications, "Notifications", onBell)
     }
@@ -88,12 +115,9 @@ fun HomeGreeting() {
     }
     Spacer(Modifier.height(10.dp))
     Text(greeting, color = Plum, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-    Text(
-        "Boss",
-        style = TextStyle(brush = purple, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
-    )
+    Text("Boss", color = Plum, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
     Box(
-        Modifier.width(100.dp).height(3.dp).rotate(-4f)
+        Modifier.width(100.dp).height(4.dp).rotate(-4f)
             .background(Brush.horizontalGradient(listOf(NeonPink, DeepPink)), CircleShape)
     )
 }
@@ -107,17 +131,23 @@ fun MenuRow(onClick: (String) -> Unit) {
         MenuItem("Studio", Icons.Rounded.Palette), MenuItem("Tasks", Icons.Rounded.CheckCircle),
         MenuItem("More", Icons.Rounded.Apps)
     )
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp)
+    ) {
         items(menu) { item ->
             Row(
-                Modifier.fillParentMaxWidth(0.31f).padding(vertical = 4.dp).height(52.dp)
+                Modifier.fillParentMaxWidth(0.31f).height(52.dp)
                     .glass(24).clickable { onClick(item.label) },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(item.icon, null, tint = DeepPink, modifier = Modifier.size(22.dp))
+                Icon(item.icon, null, tint = DeepPink, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(item.label, color = Plum, fontSize = 13.sp, maxLines = 1)
+                Text(
+                    item.label, color = Plum, fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold, maxLines = 1
+                )
             }
         }
     }
@@ -128,7 +158,10 @@ fun InfoRow() {
     val now = Date()
     val day = SimpleDateFormat("d", Locale.ENGLISH).format(now)
     val date = SimpleDateFormat("EEE, MMM", Locale.ENGLISH).format(now)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(
+        Modifier.padding(horizontal = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         InfoTile(Icons.Rounded.Cloud, "Mausam", "--", "Data nahi", Modifier.weight(1f))
         InfoTile(Icons.Rounded.CalendarMonth, "Aaj", day, date, Modifier.weight(1f))
         InfoTile(Icons.Rounded.Favorite, "Mood", "Set", "karein", Modifier.weight(1f))
@@ -144,11 +177,11 @@ private fun InfoTile(
         verticalArrangement = Arrangement.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = DeepPink, modifier = Modifier.size(18.dp))
+            Icon(icon, null, tint = DeepPink, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(5.dp))
-            Text(title, color = Plum, fontSize = 12.sp, maxLines = 1)
+            Text(title, color = Plum, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        Text(value, color = Plum, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(value, color = Plum, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         Text(note, color = SoftText, fontSize = 11.sp, maxLines = 1)
     }
 }
@@ -156,9 +189,7 @@ private fun InfoTile(
 @Composable
 fun ChatBar(input: String, onChange: (String) -> Unit, onAttach: () -> Unit, onSend: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(58.dp).glass(29)
-            .border(1.dp, DeepPink.copy(alpha = 0.25f), RoundedCornerShape(29.dp))
-            .padding(horizontal = 7.dp),
+        Modifier.fillMaxWidth().height(58.dp).glass(29).padding(horizontal = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -197,10 +228,12 @@ fun BottomBar(onMic: () -> Unit, onSoon: (String) -> Unit) {
         NavItem(Icons.Rounded.Home, "Home", true) {}
         NavItem(Icons.Rounded.CenterFocusStrong, "Scan", false) { onSoon("Scan") }
         Box(
-            Modifier.size(68.dp)
-                .shadow(14.dp, CircleShape, ambientColor = NeonPink, spotColor = NeonPink)
+            Modifier.size(70.dp)
+                .shadow(14.dp, CircleShape, ambientColor = DeepPink, spotColor = DeepPink)
                 .clip(CircleShape).background(purple)
-                .border(3.dp, Color.White, CircleShape).clickable(onClick = onMic),
+                .border(2.dp, CardBorder, CircleShape)
+                .padding(3.dp).border(2.dp, SoftPink, CircleShape)
+                .clickable(onClick = onMic),
             contentAlignment = Alignment.Center
         ) { Icon(Icons.Rounded.Mic, "Mic", tint = Color.White, modifier = Modifier.size(34.dp)) }
         NavItem(Icons.Rounded.Psychology, "Yaadein", false) { onSoon("Yaadein") }
