@@ -3,14 +3,9 @@ package com.rupnath.nevia
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,15 +24,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -48,20 +36,20 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.sin
 
 val DeepPink = Color(0xFFD81B7A)
 val NeonPink = Color(0xFFFF3D9A)
 val SoftPink = Color(0xFFFFB3D1)
 val LightPink = Color(0xFFFFF0F6)
 val Plum = Color(0xFF2E0A24)
-val Purple = Color(0xFF8B3DFF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(0, 0),
+            navigationBarStyle = SystemBarStyle.light(0, 0)
+        )
         setContent { HomeScreen() }
     }
 }
@@ -85,14 +73,14 @@ fun HomeScreen() {
         MenuItem("Tasks", Icons.Rounded.CheckCircle),
         MenuItem("More", Icons.Rounded.Apps)
     )
-    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    val greeting = when (hour) {
+    val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
         in 5..11 -> "Good morning,"
         in 12..16 -> "Good afternoon,"
         else -> "Good evening,"
     }
     val today = SimpleDateFormat("EEE, d MMM", Locale.ENGLISH).format(Date())
     var input by remember { mutableStateOf("") }
+    var state by remember { mutableStateOf(NeviaState.Idle) }
 
     Column(
         modifier = Modifier
@@ -115,7 +103,7 @@ fun HomeScreen() {
         Text(greeting, color = Plum, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Boss", color = Plum, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
 
-        Orb(Modifier.fillMaxWidth().weight(1f))
+        NeviaVisual(Modifier.fillMaxWidth().weight(1f), state)
 
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(menu) { item ->
@@ -183,7 +171,11 @@ fun HomeScreen() {
                     .clip(CircleShape)
                     .background(Brush.radialGradient(listOf(NeonPink, DeepPink)))
                     .border(2.dp, Color.White, CircleShape)
-                    .clickable { soon("Voice") },
+                    .clickable {
+                        val all = NeviaState.values()
+                        state = all[(state.ordinal + 1) % all.size]
+                        Toast.makeText(context, "Demo: ${state.name}", Toast.LENGTH_SHORT).show()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.Mic, "Mic", tint = Color.White, modifier = Modifier.size(32.dp))
@@ -241,63 +233,5 @@ fun NavItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> 
     ) {
         Icon(icon, null, tint = color)
         Text(label, color = color, fontSize = 11.sp, maxLines = 1)
-    }
-}
-
-@Composable
-fun Orb(modifier: Modifier) {
-    val transition = rememberInfiniteTransition(label = "orb")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(4000, easing = LinearEasing)),
-        label = "phase"
-    )
-
-    Canvas(modifier) {
-        if (size.minDimension <= 0f) return@Canvas
-        val r = size.minDimension * 0.34f
-        val c = center
-
-        drawCircle(
-            Brush.radialGradient(
-                listOf(NeonPink.copy(alpha = 0.6f), Color.Transparent),
-                center = c,
-                radius = r * 1.45f
-            ),
-            radius = r * 1.45f,
-            center = c
-        )
-        drawCircle(
-            Brush.radialGradient(listOf(Color(0xFF6A0F55), Plum), center = c, radius = r),
-            radius = r,
-            center = c
-        )
-
-        val circle = Path().apply { addOval(Rect(c, r)) }
-        clipPath(circle) {
-            listOf(NeonPink, Purple, Color.White).forEachIndexed { index, color ->
-                val wave = Path()
-                for (step in 0..60) {
-                    val t = step / 60f
-                    val x = c.x - r + 2 * r * t
-                    val height = r * 0.28f * sin(PI.toFloat() * t)
-                    val y = c.y + height * sin(t * 9f + phase + index * 2f)
-                    if (step == 0) wave.moveTo(x, y) else wave.lineTo(x, y)
-                }
-                drawPath(wave, color.copy(alpha = 0.85f), style = Stroke(width = 3.dp.toPx()))
-            }
-        }
-        drawCircle(SoftPink, radius = r, center = c, style = Stroke(width = 2.dp.toPx()))
-
-        val tilt = -18f + 6f * sin(phase)
-        rotate(tilt, c) {
-            drawOval(
-                color = NeonPink,
-                topLeft = Offset(c.x - r * 1.4f, c.y - r * 0.38f),
-                size = Size(r * 2.8f, r * 0.76f),
-                style = Stroke(width = 4.dp.toPx())
-            )
-        }
     }
 }
