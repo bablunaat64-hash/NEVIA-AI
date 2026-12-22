@@ -4,7 +4,10 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -15,6 +18,31 @@ import androidx.compose.ui.platform.LocalContext
 
 class NeviaEars(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var systemMuted = false
+
+    // Start वाली beep के समय system sound धीमा रखते हैं, फिर वापस चालू
+    private fun muteSystemSound() {
+        try {
+            if (!audio.isStreamMute(AudioManager.STREAM_SYSTEM)) {
+                audio.setStreamMute(AudioManager.STREAM_SYSTEM, true)
+                systemMuted = true
+            }
+        } catch (e: SecurityException) {
+            // Permission न हो तो बस beep आएगी, app नहीं रुकेगा
+        }
+    }
+
+    private fun restoreSystemSound() {
+        if (systemMuted) {
+            try {
+                audio.setStreamMute(AudioManager.STREAM_SYSTEM, false)
+            } catch (e: SecurityException) {
+            }
+            systemMuted = false
+        }
+    }
 
     fun start(onReady: () -> Unit, onText: (String) -> Unit, onError: (String) -> Unit) {
         stop()
@@ -25,7 +53,11 @@ class NeviaEars(private val context: Context) {
         val speech = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = speech
         speech.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) = onReady()
+            override fun onReadyForSpeech(params: Bundle?) {
+                // beep इसके आसपास बजती है, थोड़ी देर बाद sound वापस
+                main.postDelayed({ restoreSystemSound() }, 600)
+                onReady()
+            }
 
             override fun onResults(results: Bundle?) {
                 val text = results
@@ -63,12 +95,16 @@ class NeviaEars(private val context: Context) {
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+
+        muteSystemSound()
         speech.startListening(intent)
     }
 
     fun stop() {
         recognizer?.destroy()
         recognizer = null
+        main.removeCallbacksAndMessages(null)
+        restoreSystemSound()
     }
 }
 
