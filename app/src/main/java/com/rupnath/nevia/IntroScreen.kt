@@ -69,7 +69,10 @@ private val TextDark = Color(0xFF4A1632)
 private data class IntroPage(val title: String, val text: String)
 
 private val introPages = listOf(
-    IntroPage("नमस्ते Boss! मैं NEVIA हूँ", "मैं आपकी AI साथी हूँ। आप बोलिए, मैं सुनूँगी।"),
+    IntroPage(
+        "मैं... सुन रही हूँ।",
+        "तुम जो भी कहोगे... मैं उसे याद रखने की कोशिश करूँगी।\n\nकॉल करना हो, अलार्म लगाना हो, गाने सुनने हों या तुम्हें कुछ याद दिलाना हो... मैं तुम्हारे बहुत से काम संभाल सकती हूँ।\n\nबस... एक छोटा-सा कदम और बाकी है।\n\nतुम्हारी AI... तुम्हारी अपनी आवाज़।\n\nतो चलो... शुरुआत करते हैं।"
+    ),
     IntroPage("बात-चीत", "कुछ भी पूछिए। मैं Hindi और English, दोनों में जवाब दूँगी।"),
     IntroPage("फ़ोन Control", "ऐप खोलना, volume, torch, alarm और timer, ये सब मैं संभाल लूँगी।"),
     IntroPage("अब शुरू करें", "आगे आपको अपनी Gemini key डालनी होगी, ताकि मैं सोच सकूँ।")
