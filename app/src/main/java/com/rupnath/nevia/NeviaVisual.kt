@@ -32,7 +32,7 @@ private val VPink = Color(0xFFFF2BD6)
 private val VMagenta = Color(0xFFF000B8)
 private val VPurple = Color(0xFF8B35FF)
 private val VBlue = Color(0xFF38BDF8)
-private val VPlum = Color(0xFF160820)
+private val VPlum = Color(0xFFD81B7A)
 private val VWarn = Color(0xFFFFB347)
 
 private class Spark(val angle: Float, val distance: Float, val speed: Float, val size: Float)
@@ -195,7 +195,7 @@ fun NeviaVisual(modifier: Modifier, state: NeviaState = NeviaState.Idle) {
             val angle = spark.angle + time * spark.speed
             val distance = r * spark.distance
             drawCircle(
-                color = Color.White.copy(alpha = 0.3f + 0.6f * abs(sin(angle * 3f))),
+                color = VMagenta.copy(alpha = 0.3f + 0.6f * abs(sin(angle * 3f))),
                 radius = spark.size.dp.toPx(),
                 center = Offset(c.x + distance * cos(angle), c.y + distance * sin(angle))
             )
