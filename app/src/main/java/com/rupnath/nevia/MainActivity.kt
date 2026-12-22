@@ -105,40 +105,84 @@ fun HomeScreen(onKey: () -> Unit) {
     var state by remember { mutableStateOf(NeviaState.Idle) }
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
-    fun send() {
-        val question = input.trim()
-        if (question.isEmpty() || state == NeviaState.Thinking) return
+    fun say(key: String, answer: String) {
+        reply = answer
+        NeviaVoice.speak(
+            context,
+            key,
+            answer,
+            onStart = { state = NeviaState.Speaking },
+            onDone = { state = NeviaState.Idle },
+            onError = {
+                state = NeviaState.Idle
+                toast(it)
+            }
+        )
+    }
+
+    fun ask(question: String) {
+        if (question.isEmpty()) return
+        NeviaVoice.stop()
         val key = NeviaKey.load(context)
+
+        // Pehle dekho ki ye phone ka command hai ya nahi
+        val done = NeviaActions.run(context, question)
+        if (done != null) {
+            reply = done
+            state = NeviaState.Idle
+            if (key != null) say(key, done)
+            return
+        }
+
         if (key == null) {
+            state = NeviaState.Idle
             onKey()
             return
         }
-        input = ""
-        NeviaVoice.stop()
         state = NeviaState.Thinking
         reply = "सोच रही हूँ..."
         NeviaBrain.ask(
             key,
             question,
-            onReply = { answer ->
-                reply = answer
-                NeviaVoice.speak(
-                    context,
-                    key,
-                    answer,
-                    onStart = { state = NeviaState.Speaking },
-                    onDone = { state = NeviaState.Idle },
-                    onError = {
-                        state = NeviaState.Idle
-                        toast(it)
-                    }
-                )
-            },
+            onReply = { say(key, it) },
             onError = {
                 reply = it
                 state = NeviaState.Error
             }
         )
+    }
+
+    fun send() {
+        if (state == NeviaState.Thinking) return
+        val question = input.trim()
+        input = ""
+        ask(question)
+    }
+
+    val mic = rememberNeviaMic(
+        onListening = {
+            state = NeviaState.Listening
+            reply = "सुन रही हूँ..."
+        },
+        onText = { ask(it.trim()) },
+        onError = {
+            reply = it
+            state = NeviaState.Error
+        }
+    )
+
+    fun tapMic() {
+        when (state) {
+            NeviaState.Idle, NeviaState.Error -> {
+                NeviaVoice.stop()
+                mic()
+            }
+            NeviaState.Listening -> Unit
+            else -> {
+                NeviaVoice.stop()
+                state = NeviaState.Idle
+            }
+        }
     }
 
     Column(
@@ -250,14 +294,7 @@ fun HomeScreen(onKey: () -> Unit) {
                         .clip(CircleShape)
                         .background(Brush.radialGradient(listOf(NeonPink, DeepPink)))
                         .border(2.dp, Color.White, CircleShape)
-                        .clickable {
-                            if (state == NeviaState.Idle) {
-                                soon("Voice")
-                            } else {
-                                NeviaVoice.stop()
-                                state = NeviaState.Idle
-                            }
-                        },
+                        .clickable { tapMic() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Rounded.Mic, "Mic", tint = Color.White, modifier = Modifier.size(32.dp))
@@ -265,96 +302,6 @@ fun HomeScreen(onKey: () -> Unit) {
                 NavItem(Icons.Rounded.Psychology, "Yaadein", false) { soon("Yaadein") }
                 NavItem(Icons.Rounded.Forum, "Chat", false) { soon("Chat") }
             }
-        }
-    }
-}
-
-fun Modifier.glass(radius: Int): Modifier {
-    val shape = RoundedCornerShape(radius.dp)
-    return this
-        .clip(shape)
-        .background(Color.White.copy(alpha = 0.55f))
-        .border(1.dp, Color.White.copy(alpha = 0.9f), shape)
-}
-
-@Composable
-fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier.size(48.dp).glass(24).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, label, tint = DeepPink)
-    }
-}
-
-@Composable
-fun InfoCard(icon: ImageVector, title: String, subtitle: String, modifier: Modifier) {
-    Row(
-        modifier = modifier.height(56.dp).glass(18).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, null, tint = DeepPink, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(6.dp))
-        Column {
-            Text(title, color = Plum, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(subtitle, color = Plum, fontSize = 10.sp, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-fun NavItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    val color = if (selected) Color.White else Plum
-    Column(
-        modifier = Modifier
-            .size(width = 58.dp, height = 56.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (selected) DeepPink else Color.Transparent)
-            .clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(icon, null, tint = color)
-        Text(label, color = color, fontSize = 11.sp, maxLines = 1)
-    }
-}                        Text(
-                            "NEVIA se kuch bhi poochho...",
-                            color = Plum.copy(alpha = 0.5f),
-                            fontSize = 14.sp,
-                            maxLines = 1
-                        )
-                    }
-                    field()
-                }
-            )
-            RoundButton(Icons.AutoMirrored.Rounded.Send, "Send") { soon("Chat") }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().height(72.dp).glass(36),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            NavItem(Icons.Rounded.Home, "Home", true) {}
-            NavItem(Icons.Rounded.CenterFocusStrong, "Scan", false) { soon("Scan") }
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(NeonPink, DeepPink)))
-                    .border(2.dp, Color.White, CircleShape)
-                    .clickable {
-                        val all = NeviaState.values()
-                        state = all[(state.ordinal + 1) % all.size]
-                        Toast.makeText(context, "Demo: ${state.name}", Toast.LENGTH_SHORT).show()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Mic, "Mic", tint = Color.White, modifier = Modifier.size(32.dp))
-            }
-            NavItem(Icons.Rounded.Psychology, "Yaadein", false) { soon("Yaadein") }
-            NavItem(Icons.Rounded.Forum, "Chat", false) { soon("Chat") }
         }
     }
 }
