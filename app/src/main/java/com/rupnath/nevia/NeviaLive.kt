@@ -11,7 +11,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class NeviaLive(
-    context: Context,
+    private val context: Context,
     private val onState: (NeviaState) -> Unit,
     private val onError: (String) -> Unit
 ) {
@@ -60,7 +60,8 @@ class NeviaLive(
         val prompt = "You are NEVIA, a warm, soft, slightly playful female AI assistant. " +
             "Call the user Boss. Speak natural Indian Hindi, Hinglish or English, matching the user. " +
             "Keep replies short. You are an AI, never claim to be human. " +
-            "You cannot control the phone in voice mode yet, so never claim you performed an action."
+            "For phone tasks call phone_command, and say a task is done only if its result says so. " +
+            "Do not call it for questions about how to do something."
         val instruction = JSONObject()
             .put("parts", JSONArray().put(JSONObject().put("text", prompt)))
         return JSONObject().put(
@@ -69,7 +70,30 @@ class NeviaLive(
                 .put("model", "models/gemini-3.8-live")
                 .put("generationConfig", config)
                 .put("systemInstruction", instruction)
+                .put("tools", tools())
         ).toString()
+    }
+
+    private fun tools(): JSONArray {
+        val rules = "Write the command in Roman letters in exactly one of these forms: " +
+            "'open <app name>', 'open settings', 'open camera', 'torch on', 'torch off', " +
+            "'volume badhao', 'volume kam', 'gaana play', 'gaana pause', 'gaana next', " +
+            "'battery', 'call <digits>', 'timer <number> second|minute|ghante', " +
+            "'alarm lagao <h:mm> subah|dopahar|shaam|raat'. " +
+            "If the alarm time of day is unclear, ask the user first."
+        val command = JSONObject().put("type", "STRING").put("description", rules)
+        val parameters = JSONObject()
+            .put("type", "OBJECT")
+            .put("properties", JSONObject().put("command", command))
+            .put("required", JSONArray().put("command"))
+        val function = JSONObject()
+            .put("name", "phone_command")
+            .put("description", "Runs one action on the user's Android phone")
+            .put("behavior", "BLOCKING")
+            .put("parameters", parameters)
+        return JSONArray().put(
+            JSONObject().put("functionDeclarations", JSONArray().put(function))
+        )
     }
 
     private fun handle(ws: WebSocket, text: String) {
@@ -77,6 +101,9 @@ class NeviaLive(
         try {
             val data = JSONObject(text)
             if (data.has("setupComplete")) main.post { startAudio(ws) }
+            data.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let { calls ->
+                main.post { runTools(ws, calls) }
+            }
             val content = data.optJSONObject("serverContent") ?: return
             if (content.optBoolean("interrupted")) {
                 audio.flush()
@@ -90,6 +117,25 @@ class NeviaLive(
         } catch (e: Exception) {
             fail(ws, "Live का जवाब समझ नहीं आया")
         }
+    }
+
+    private fun runTools(ws: WebSocket, calls: JSONArray) {
+        val responses = JSONArray()
+        for (i in 0 until calls.length()) {
+            if (ws !== socket) return
+            val call = calls.getJSONObject(i)
+            val command = call.optJSONObject("args")?.optString("command").orEmpty()
+            val result = NeviaActions.run(context, command)
+                ?: "यह command नहीं पहचानी गई, काम नहीं हुआ"
+            responses.put(
+                JSONObject()
+                    .put("id", call.optString("id"))
+                    .put("name", call.optString("name"))
+                    .put("response", JSONObject().put("result", result))
+            )
+        }
+        val body = JSONObject().put("functionResponses", responses)
+        ws.send(JSONObject().put("toolResponse", body).toString())
     }
 
     private fun startAudio(ws: WebSocket) {
