@@ -51,6 +51,11 @@ private const val CHECK_URL = "https://generativelanguage.googleapis.com/v1beta/
 private const val MIN_KEY_LENGTH = 20
 private const val CHECK_DELAY_MS = 1000L
 
+// इस file के अपने रंग, ताकि दूसरी files के रंगों से टकराव न हो
+private val KeyLightPink = Color(0xFFFFF0F6)
+private val KeySoftPink = Color(0xFFFFB3D1)
+private val KeyPlum = Color(0xFF2E0A24)
+
 @Composable
 fun KeyScreen(onDone: () -> Unit) {
     val context = LocalContext.current
@@ -99,7 +104,7 @@ fun KeyScreen(onDone: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(LightPink, SoftPink, Color(0xFFFF8CC6))))
+            .background(Brush.verticalGradient(listOf(KeyLightPink, KeySoftPink, Color(0xFFFF8CC6))))
             .systemBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
@@ -111,10 +116,10 @@ fun KeyScreen(onDone: () -> Unit) {
             Modifier.fillMaxWidth().height(220.dp),
             if (checking) NeviaState.Thinking else NeviaState.Idle
         )
-        Text("एक कदम बाकी है!", color = Plum, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Text("एक कदम बाकी है!", color = KeyPlum, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(16.dp))
 
-        PinkButton("Get API Key") {
+        KeyPinkButton("Get API Key") {
             try {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEY_PAGE)))
             } catch (e: Exception) {
@@ -124,7 +129,7 @@ fun KeyScreen(onDone: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(
             "Create API key दबाएँ → project चुनें या बनाएँ → Copy करें",
-            color = Plum,
+            color = KeyPlum,
             fontSize = 12.sp,
             textAlign = TextAlign.Center
         )
@@ -135,25 +140,25 @@ fun KeyScreen(onDone: () -> Unit) {
             onValueChange = { apiKey = it },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
-            textStyle = TextStyle(color = Plum, fontSize = 16.sp),
+            textStyle = TextStyle(color = KeyPlum, fontSize = 16.sp),
             modifier = Modifier.fillMaxWidth().glass(20).padding(16.dp),
             decorationBox = { field ->
                 if (apiKey.isEmpty()) {
-                    Text("Gemini key यहाँ डालें", color = Plum.copy(alpha = 0.5f))
+                    Text("Gemini key यहाँ डालें", color = KeyPlum.copy(alpha = 0.5f))
                 }
                 field()
             }
         )
         Spacer(Modifier.height(10.dp))
 
-        PinkButton("Paste") {
+        KeyPinkButton("Paste") {
             apiKey = clipboard.getText()?.text?.trim() ?: apiKey
         }
 
         Spacer(Modifier.height(14.dp))
         Text(
             message,
-            color = if (success) Color(0xFF0B7A34) else Plum,
+            color = if (success) Color(0xFF0B7A34) else KeyPlum,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
@@ -162,7 +167,7 @@ fun KeyScreen(onDone: () -> Unit) {
 }
 
 @Composable
-private fun PinkButton(
+private fun KeyPinkButton(
     label: String,
     modifier: Modifier = Modifier.fillMaxWidth(),
     onClick: () -> Unit
