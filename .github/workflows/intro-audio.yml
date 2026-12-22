@@ -1,0 +1,59 @@
+name: Intro Audio
+
+on:
+  workflow_dispatch:
+
+jobs:
+  make-audio:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Audio बनाओ
+        env:
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+        run: |
+          python3 - <<'EOF'
+          import base64, json, os, urllib.request, wave
+
+          MODEL = "gemini-3.8-flash-tts"
+          URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
+          KEY = os.environ["GEMINI_KEY"]
+
+          PAGES = {
+              "intro_1": "मैं... सुन रही हूँ।\n\nतुम जो भी कहोगे... मैं उसे याद रखने की कोशिश करूँगी।\n\nकॉल करना हो, अलार्म लगाना हो, गाने सुनने हों या तुम्हें कुछ याद दिलाना हो... मैं तुम्हारे बहुत से काम संभाल सकती हूँ।\n\nबस... एक छोटा-सा कदम और बाकी है।\n\nतुम्हारी AI... तुम्हारी अपनी आवाज़।\n\nतो चलो... शुरुआत करते हैं।",
+          }
+
+          os.makedirs("output", exist_ok=True)
+
+          for name, text in PAGES.items():
+              body = {
+                  "contents": [{"role": "user", "parts": [{"text": text}]}],
+                  "generationConfig": {
+                      "responseModalities": ["AUDIO"],
+                      "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Aoede"}}},
+                  },
+              }
+              req = urllib.request.Request(
+                  URL,
+                  data=json.dumps(body).encode("utf-8"),
+                  headers={"Content-Type": "application/json", "x-goog-api-key": KEY},
+                  method="POST",
+              )
+              with urllib.request.urlopen(req, timeout=180) as resp:
+                  data = json.loads(resp.read().decode("utf-8"))
+              b64 = data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+              pcm = base64.b64decode(b64)
+
+              # Gemini TTS audio: 24 kHz, 16-bit, mono
+              with wave.open(f"output/{name}.wav", "wb") as w:
+                  w.setnchannels(1)
+                  w.setsampwidth(2)
+                  w.setframerate(24000)
+                  w.writeframes(pcm)
+              print("Saved", name)
+          EOF
+
+      - name: Files upload करो
+        uses: actions/upload-artifact@v4
+        with:
+          name: intro-audio
+          path: output/*.wav
