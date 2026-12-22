@@ -8,11 +8,18 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-apk
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - uses: actions/setup-java@v4
         with:
@@ -25,10 +32,14 @@ jobs:
 
       - name: Create signing key (first time only)
         run: |
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "Add the KEYSTORE_PASSWORD secret first"
+            exit 1
+          fi
           if [ ! -f nevia.keystore ]; then
             keytool -genkeypair -keystore nevia.keystore -storetype PKCS12 \
               -alias nevia -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass nevia123456 -keypass nevia123456 \
+              -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD \
               -dname "CN=NEVIA"
             git config user.name "github-actions"
             git config user.email "github-actions@users.noreply.github.com"
@@ -41,9 +52,8 @@ jobs:
         run: gradle :app:assembleDebug --stacktrace
         env:
           KEYSTORE_FILE: ${{ github.workspace }}/nevia.keystore
-          KEYSTORE_PASSWORD: nevia123456
           KEY_ALIAS: nevia
-          KEY_PASSWORD: nevia123456
+          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
 
       - uses: actions/upload-artifact@v4
         with:
