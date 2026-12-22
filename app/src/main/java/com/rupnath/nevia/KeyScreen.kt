@@ -27,11 +27,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import java.net.HttpURLConnection
 import java.net.URL
 
 private const val KEY_PAGE = "https://aistudio.google.com/apikey"
 private const val CHECK_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+private const val MIN_KEY_LENGTH = 20
+private const val CHECK_DELAY_MS = 1000L
 
 @Composable
 fun KeyScreen(onDone: () -> Unit) {
@@ -41,6 +44,45 @@ fun KeyScreen(onDone: () -> Unit) {
     var message by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf(false) }
+
+    // Key बदलते ही पुरानी जाँच रद्द, और 1 सेकंड रुककर नई जाँच
+    LaunchedEffect(apiKey) {
+        val key = apiKey.trim()
+        success = false
+        checking = false
+        message = ""
+        if (key.length < MIN_KEY_LENGTH) return@LaunchedEffect
+
+        delay(CHECK_DELAY_MS)
+        if (key != apiKey.trim()) return@LaunchedEffect
+
+        checking = true
+        message = "जाँच हो रही है..."
+        checkKey(key) { code ->
+            // अगर इस बीच key बदल गई, तो पुराना जवाब नज़रअंदाज़
+            if (key != apiKey.trim()) return@checkKey
+            checking = false
+            if (code == 200) {
+                NeviaKey.save(context, key)
+                success = true
+                message = "✓ बिल्कुल सही!"
+                // बोलना शुरू होते ही app आगे बढ़ेगा; अगर बोल न पाए तो भी आगे बढ़ेगा
+                NeviaVoice.speak(
+                    context,
+                    key,
+                    "बिल्कुल सही! अब मैं पूरी तरह तैयार हूँ।",
+                    onStart = { onDone() },
+                    onError = { onDone() }
+                )
+            } else {
+                message = if (code == -1) {
+                    "Internet check कीजिए"
+                } else {
+                    "ये key काम नहीं कर रही, एक बार दोबारा copy कीजिए।"
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -77,11 +119,7 @@ fun KeyScreen(onDone: () -> Unit) {
 
         BasicTextField(
             value = apiKey,
-            onValueChange = {
-                apiKey = it
-                success = false
-                message = ""
-            },
+            onValueChange = { apiKey = it },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             textStyle = TextStyle(color = Plum, fontSize = 16.sp),
@@ -95,41 +133,8 @@ fun KeyScreen(onDone: () -> Unit) {
         )
         Spacer(Modifier.height(10.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PinkButton("Paste", Modifier.weight(1f)) {
-                apiKey = clipboard.getText()?.text?.trim() ?: apiKey
-                success = false
-                message = ""
-            }
-            PinkButton(if (checking) "रुकिए..." else "Check करें", Modifier.weight(1f)) {
-                val key = apiKey.trim()
-                if (key.isEmpty()) {
-                    message = "पहले key डालिए"
-                } else if (!checking) {
-                    checking = true
-                    message = ""
-                    checkKey(key) { code ->
-                        checking = false
-                        if (code == 200) {
-                            NeviaKey.save(context, key)
-                            success = true
-                            message = "✓ बिल्कुल सही!"
-                            NeviaVoice.speak(
-                                context,
-                                key,
-                                "बिल्कुल सही! अब मैं पूरी तरह तैयार हूँ।",
-                                onError = { message = "✓ Key सही है, पर $it" }
-                            )
-                        } else {
-                            message = if (code == -1) {
-                                "Internet check कीजिए"
-                            } else {
-                                "ये key काम नहीं कर रही, एक बार दोबारा copy कीजिए। ($code)"
-                            }
-                        }
-                    }
-                }
-            }
+        PinkButton("Paste") {
+            apiKey = clipboard.getText()?.text?.trim() ?: apiKey
         }
 
         Spacer(Modifier.height(14.dp))
@@ -140,11 +145,6 @@ fun KeyScreen(onDone: () -> Unit) {
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(14.dp))
-        PinkButton(if (success) "आगे बढ़ें" else "बाद में") {
-            NeviaVoice.stop()
-            onDone()
-        }
     }
 }
 
