@@ -26,16 +26,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// पुराने नाम रखे हैं, रंग नए हैं
-val DeepPink = Color(0xFF7138E8)   // Primary Purple
-val NeonPink = Color(0xFFEC4CCB)   // Pink accent
-val SoftPink = Color(0xFFEEF0FF)   // Lavender
-val LightPink = Color(0xFFF7F8FF)  // Main background
-val Plum = Color(0xFF202A55)       // Primary text
-val DeepPurple = Color(0xFF4B2BBE)
+// पुराने नाम रखे हैं, रंग गहरे हैं
+val DeepPink = Color(0xFF5A1FE0)   // Primary violet
+val NeonPink = Color(0xFFD63BF0)   // Pink accent
+val SoftPink = Color(0xFFE4E0FF)   // Lavender
+val LightPink = Color(0xFFF4F2FF)  // Main background
+val Plum = Color(0xFF180E66)       // Navy text
+val DeepPurple = Color(0xFF3D14B8)
 val CyanAccent = Color(0xFF42D9FF)
-val CardBorder = Color(0xFFE5E7FF)
-val SoftText = Color(0xFF68749B)
+val CardBorder = Color(0xFF4B2BBE) // गहरी लकीर
+val SoftText = Color(0xFF453C96)
 val SoftShadow = Color(0xFFD9DDF7)
 
 class MainActivity : ComponentActivity() {
@@ -90,19 +90,19 @@ data class MenuItem(val label: String, val icon: ImageVector)
 fun Modifier.glass(radius: Int): Modifier {
     val shape = RoundedCornerShape(radius.dp)
     return this
-        .shadow(8.dp, shape, clip = false, ambientColor = DeepPurple, spotColor = DeepPurple)
+        .shadow(8.dp, shape, clip = false, ambientColor = DeepPink, spotColor = DeepPink)
         .clip(shape)
-        .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFFAFAFF))))
-        .border(1.dp, CardBorder, shape)
+        .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF))))
+        .border(2.dp, CardBorder, shape)
 }
 
 @Composable
 fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
-        modifier = Modifier.size(48.dp).glass(24).clickable(onClick = onClick),
+        modifier = Modifier.size(50.dp).glass(25).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, label, tint = DeepPurple)
+        Icon(icon, label, tint = DeepPink, modifier = Modifier.size(28.dp))
     }
 }
 
@@ -121,7 +121,7 @@ fun InfoCard(icon: ImageVector, title: String, subtitle: String, modifier: Modif
 
 @Composable
 fun NavItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    val color = if (selected) Color.White else DeepPurple
+    val color = if (selected) Color.White else Plum
     val fill = if (selected) listOf(DeepPink, DeepPurple)
     else listOf(Color.Transparent, Color.Transparent)
     Column(
@@ -134,6 +134,6 @@ fun NavItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> 
         verticalArrangement = Arrangement.Center
     ) {
         Icon(icon, null, tint = color)
-        Text(label, color = color, fontSize = 11.sp, maxLines = 1)
+        Text(label, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
