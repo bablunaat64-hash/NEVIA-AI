@@ -4,7 +4,6 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -70,7 +69,7 @@ fun NeviaApp() {
     if (showIntro) {
         IntroScreen(onFinish = { showIntro = false })
     } else if (showKey) {
-        BackHandler { showKey = false }
+        // Key न होने पर app यहीं रुकेगा; Back से बिना key आगे नहीं जा सकते
         KeyScreen(onDone = { showKey = false })
     } else {
         HomeScreen(onKey = { showKey = true })
