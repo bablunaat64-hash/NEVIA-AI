@@ -16,6 +16,8 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@drawable/ic_nevia"
+        android:roundIcon="@drawable/ic_nevia"
         android:label="NEVIA AI"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
