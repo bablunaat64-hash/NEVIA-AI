@@ -1,5 +1,6 @@
 package com.rupnath.nevia
 
+import android.content.Context
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -60,16 +61,37 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// Intro एक बार दिखाने का flag; uninstall करने पर यह अपने आप हट जाता है
+private const val ONBOARD_PREFS = "nevia_onboarding"
+private const val ONBOARD_DONE = "intro_done"
+
+fun isIntroDone(context: Context): Boolean =
+    context.getSharedPreferences(ONBOARD_PREFS, Context.MODE_PRIVATE)
+        .getBoolean(ONBOARD_DONE, false)
+
+fun markIntroDone(context: Context) {
+    context.getSharedPreferences(ONBOARD_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(ONBOARD_DONE, true)
+        .apply()
+}
+
 @Composable
 fun NeviaApp() {
     val context = LocalContext.current
-    var showIntro by remember { mutableStateOf(true) }
+    // Intro सिर्फ़ पहली बार; Permission और Key सिर्फ़ तब, जब उनकी ज़रूरत हो
+    var showIntro by remember { mutableStateOf(!isIntroDone(context)) }
+    var showPermission by remember { mutableStateOf(!hasMicPermission(context)) }
     var showKey by remember { mutableStateOf(NeviaKey.load(context) == null) }
 
     if (showIntro) {
-        IntroScreen(onFinish = { showIntro = false })
+        IntroScreen(onFinish = {
+            markIntroDone(context)
+            showIntro = false
+        })
+    } else if (showPermission) {
+        PermissionScreen(onDone = { showPermission = false })
     } else if (showKey) {
-        // Key न होने पर app यहीं रुकेगा; Back से बिना key आगे नहीं जा सकते
         KeyScreen(onDone = { showKey = false })
     } else {
         HomeScreen(onKey = { showKey = true })
