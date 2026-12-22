@@ -66,16 +66,22 @@ private val PinkMid = Color(0xFFFF7EB3)
 private val PinkDeep = Color(0xFFE0457B)
 private val TextDark = Color(0xFF4A1632)
 
-private data class IntroPage(val title: String, val text: String)
+// audio = raw file का id; null मतलब इस page की audio अभी नहीं है
+private data class IntroPage(val title: String, val text: String, val audio: Int?)
 
 private val introPages = listOf(
     IntroPage(
         "मैं... सुन रही हूँ।",
-        "तुम जो भी कहोगे... मैं उसे याद रखने की कोशिश करूँगी।\n\nकॉल करना हो, अलार्म लगाना हो, गाने सुनने हों या तुम्हें कुछ याद दिलाना हो... मैं तुम्हारे बहुत से काम संभाल सकती हूँ।\n\nबस... एक छोटा-सा कदम और बाकी है।\n\nतुम्हारी AI... तुम्हारी अपनी आवाज़।\n\nतो चलो... शुरुआत करते हैं।"
+        "तुम जो भी कहोगे... मैं उसे याद रखने की कोशिश करूँगी।\n\nकॉल करना हो, अलार्म लगाना हो, गाने सुनने हों या तुम्हें कुछ याद दिलाना हो... मैं तुम्हारे बहुत से काम संभाल सकती हूँ।\n\nबस... एक छोटा-सा कदम और बाकी है।\n\nतुम्हारी AI... तुम्हारी अपनी आवाज़।\n\nतो चलो... शुरुआत करते हैं।",
+        R.raw.intro_1
     ),
-    IntroPage("बात-चीत", "कुछ भी पूछिए। मैं Hindi और English, दोनों में जवाब दूँगी।"),
-    IntroPage("फ़ोन Control", "ऐप खोलना, volume, torch, alarm और timer, ये सब मैं संभाल लूँगी।"),
-    IntroPage("अब शुरू करें", "आगे आपको अपनी Gemini key डालनी होगी, ताकि मैं सोच सकूँ।")
+    IntroPage(
+        "अब... मेरा दिमाग जुड़ रहा है।",
+        "बस एक बार अपनी Gemini key डाल दीजिए। मैं उसे फ़ोन में सुरक्षित रखूँगी, और उसी से सोचूँगी।\n\nKey जुड़ते ही... मैं आपके सवालों पर सोचना शुरू कर दूँगी।\n\nतो चलिए, देखते हैं मैं कितना अच्छा जुड़ पाती हूँ।",
+        R.raw.intro_2
+    ),
+    IntroPage("फ़ोन Control", "ऐप खोलना, volume, torch, alarm और timer, ये सब मैं संभाल लूँगी।", null),
+    IntroPage("अब शुरू करें", "आगे आपको अपनी Gemini key डालनी होगी, ताकि मैं सोच सकूँ।", null)
 )
 
 private val featureIcons: List<ImageVector> = listOf(
@@ -97,13 +103,14 @@ fun IntroScreen(onFinish: () -> Unit) {
     val lastIndex = introPages.size - 1
     val current = introPages[page]
 
-    // पहला page खुलते ही या Replay पर audio शुरू होगी
+    // जिस page की audio है, वह खुलते ही या Replay पर बजेगी
     LaunchedEffect(page, replayTick) {
         player?.release()
         player = null
-        if (page == 0) {
+        val audioRes = current.audio
+        if (audioRes != null) {
             val v = if (muted) 0f else 1f
-            player = MediaPlayer.create(context, R.raw.intro_1)?.apply {
+            player = MediaPlayer.create(context, audioRes)?.apply {
                 setVolume(v, v)
                 start()
             }
