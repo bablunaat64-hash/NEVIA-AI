@@ -64,9 +64,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun NeviaApp() {
     val context = LocalContext.current
+    var showIntro by remember { mutableStateOf(true) }
     var showKey by remember { mutableStateOf(NeviaKey.load(context) == null) }
 
-    if (showKey) {
+    if (showIntro) {
+        IntroScreen(onFinish = { showIntro = false })
+    } else if (showKey) {
         BackHandler { showKey = false }
         KeyScreen(onDone = { showKey = false })
     } else {
