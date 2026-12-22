@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -127,6 +128,8 @@ fun HomeScreen(onKey: () -> Unit) {
     var input by remember { mutableStateOf("") }
     var reply by remember { mutableStateOf("") }
     var state by remember { mutableStateOf(NeviaState.Idle) }
+    // true = बातचीत मोड चालू है (जवाब के बाद अपने आप mic सुनेगा)
+    var continuous by remember { mutableStateOf(false) }
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     fun say(key: String, answer: String) {
@@ -195,9 +198,25 @@ fun HomeScreen(onKey: () -> Unit) {
         }
     )
 
+    // बातचीत मोड में: जब NEVIA चुप हो (Idle) और मोड चालू हो, तो अपने आप mic सुने
+    LaunchedEffect(state, continuous) {
+        if (continuous && state == NeviaState.Idle) {
+            delay(500)
+            if (continuous && state == NeviaState.Idle) mic()
+        }
+    }
+
     fun tapMic() {
+        // बातचीत मोड चालू है तो mic बटन उसे बंद करेगा
+        if (continuous) {
+            continuous = false
+            NeviaVoice.stop()
+            state = NeviaState.Idle
+            return
+        }
         when (state) {
             NeviaState.Idle, NeviaState.Error -> {
+                continuous = true
                 NeviaVoice.stop()
                 mic()
             }
