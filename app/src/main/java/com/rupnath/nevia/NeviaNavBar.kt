@@ -40,30 +40,37 @@ fun NeviaNavBar(onMic: () -> Unit, onSoon: (String) -> Unit) {
                 .fillMaxWidth()
                 .drawBehind {
                     val w = size.width
-                    val top = 16.dp.toPx()
-                    val round = 48.dp.toPx()
-                    // ऊपर का गोल किनारा
+                    val side = 70.dp.toPx()
+                    val bend = 30.dp.toPx()
+                    val top = 6.dp.toPx()
+                    // गोल कमान वाला ऊपरी किनारा
                     fun edge() = Path().apply {
-                        moveTo(0f, top + round)
-                        quadraticBezierTo(0f, top, round, top * 0.7f)
-                        quadraticBezierTo(w / 2f, -top * 0.7f, w - round, top * 0.7f)
-                        quadraticBezierTo(w, top, w, top + round)
+                        moveTo(0f, side)
+                        cubicTo(0f, bend, w * 0.07f, top, w * 0.34f, top)
+                        cubicTo(w * 0.42f, top, w * 0.44f, 0f, w * 0.5f, 0f)
+                        cubicTo(w * 0.56f, 0f, w * 0.58f, top, w * 0.66f, top)
+                        cubicTo(w * 0.93f, top, w, bend, w, side)
                     }
                     val fill = edge().apply {
                         lineTo(w, size.height)
                         lineTo(0f, size.height)
                         close()
                     }
-                    drawPath(fill, Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF))))
+                    drawPath(
+                        fill,
+                        Brush.verticalGradient(
+                            listOf(Color(0xF7FFFFFF), Color(0xFFECEAFF))
+                        )
+                    )
                     drawPath(edge(), DeepPink.copy(alpha = 0.18f), style = Stroke(8.dp.toPx()))
                     drawPath(edge(), CardBorder, style = Stroke(2.dp.toPx()))
                 }
                 .navigationBarsPadding()
-                .height(76.dp)
+                .height(80.dp)
         ) {
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
                 Row(
-                    Modifier.fillMaxSize().padding(top = 8.dp),
+                    Modifier.fillMaxSize().padding(top = 16.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -78,11 +85,31 @@ fun NeviaNavBar(onMic: () -> Unit, onSoon: (String) -> Unit) {
             }
         }
 
-        // Mic हमेशा बीच में
+        // Mic, glow और दो rings
         Box(
             Modifier
                 .align(Alignment.TopCenter)
                 .size(74.dp)
+                .drawBehind {
+                    val r = size.minDimension / 2f
+                    drawCircle(
+                        Brush.radialGradient(
+                            listOf(NeonPink.copy(alpha = 0.45f), Color.Transparent),
+                            radius = r + 22.dp.toPx()
+                        ),
+                        radius = r + 22.dp.toPx()
+                    )
+                    drawCircle(
+                        DeepPink.copy(alpha = 0.35f),
+                        radius = r + 5.dp.toPx(),
+                        style = Stroke(1.dp.toPx())
+                    )
+                    drawCircle(
+                        DeepPink.copy(alpha = 0.18f),
+                        radius = r + 10.dp.toPx(),
+                        style = Stroke(1.dp.toPx())
+                    )
+                }
                 .shadow(14.dp, CircleShape, ambientColor = NeonPink, spotColor = NeonPink)
                 .clip(CircleShape)
                 .background(Brush.verticalGradient(listOf(Color(0xFF9A22F0), DeepPurple)))
@@ -95,7 +122,7 @@ fun NeviaNavBar(onMic: () -> Unit, onSoon: (String) -> Unit) {
 
         // पन्ने के बिंदु
         Row(
-            Modifier.align(Alignment.TopEnd).padding(end = 28.dp, top = 6.dp),
+            Modifier.align(Alignment.TopEnd).padding(end = 28.dp, top = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             repeat(pages.size) { i ->
