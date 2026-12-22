@@ -1,0 +1,51 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Create signing key (first time only)
+        run: |
+          if [ ! -f nevia.keystore ]; then
+            keytool -genkeypair -keystore nevia.keystore -storetype PKCS12 \
+              -alias nevia -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass nevia123456 -keypass nevia123456 \
+              -dname "CN=NEVIA"
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add nevia.keystore
+            git commit -m "Add signing key"
+            git push
+          fi
+
+      - name: Build
+        run: gradle :app:assembleDebug --stacktrace
+        env:
+          KEYSTORE_FILE: ${{ github.workspace }}/nevia.keystore
+          KEYSTORE_PASSWORD: nevia123456
+          KEY_ALIAS: nevia
+          KEY_PASSWORD: nevia123456
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NEVIA-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
