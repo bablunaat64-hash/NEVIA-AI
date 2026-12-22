@@ -1,0 +1,224 @@
+package com.rupnath.nevia
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.cos
+import kotlin.math.sin
+
+private val PinkLight = Color(0xFFFFE4EF)
+private val PinkMid = Color(0xFFFF7EB3)
+private val PinkDeep = Color(0xFFE0457B)
+private val TextDark = Color(0xFF4A1632)
+
+private data class IntroPage(val title: String, val text: String)
+
+private val introPages = listOf(
+    IntroPage("नमस्ते Boss! मैं NEVIA हूँ", "मैं आपकी AI साथी हूँ। आप बोलिए, मैं सुनूँगी।"),
+    IntroPage("बात-चीत", "कुछ भी पूछिए। मैं Hindi और English, दोनों में जवाब दूँगी।"),
+    IntroPage("फ़ोन Control", "ऐप खोलना, volume, torch, alarm और timer, ये सब मैं संभाल लूँगी।"),
+    IntroPage("अब शुरू करें", "आगे आपको अपनी Gemini key डालनी होगी, ताकि मैं सोच सकूँ।")
+)
+
+// असली vector icons, हर icon उसके काम से मेल खाता है
+private val featureIcons: List<ImageVector> = listOf(
+    Icons.Filled.Mic,
+    Icons.Filled.Call,
+    Icons.Filled.VolumeUp,
+    Icons.Filled.Alarm,
+    Icons.Filled.MusicNote,
+    Icons.Filled.PhotoCamera
+)
+
+@Composable
+fun IntroScreen(onFinish: () -> Unit) {
+    var page by remember { mutableIntStateOf(0) }
+    var muted by remember { mutableStateOf(false) }
+    val lastIndex = introPages.size - 1
+    val current = introPages[page]
+
+    val infinite = rememberInfiniteTransition(label = "intro")
+    val spin by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(12000, easing = LinearEasing)),
+        label = "spin"
+    )
+    val pulse by infinite.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(1600), RepeatMode.Reverse),
+        label = "pulse"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(PinkLight, Color.White)))
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            IconButton(onClick = { muted = !muted }) {
+                Icon(
+                    imageVector = if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                    contentDescription = if (muted) "आवाज़ चालू करें" else "आवाज़ बंद करें",
+                    tint = PinkDeep
+                )
+            }
+            TextButton(onClick = onFinish) {
+                Text("Skip", color = PinkDeep)
+            }
+        }
+
+        Box(modifier = Modifier.size(260.dp), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val c = center
+                val r = size.minDimension / 2f
+                val orbRadius = r * 0.5f * pulse
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(PinkMid, PinkDeep.copy(alpha = 0.6f), Color.Transparent),
+                        center = c,
+                        radius = orbRadius
+                    ),
+                    radius = orbRadius,
+                    center = c
+                )
+                drawCircle(
+                    color = PinkMid.copy(alpha = 0.5f),
+                    radius = r * 0.85f,
+                    center = c,
+                    style = Stroke(width = 3.dp.toPx())
+                )
+                val angle = Math.toRadians(spin.toDouble())
+                val dotCenter = Offset(
+                    c.x + (r * 0.85f * cos(angle)).toFloat(),
+                    c.y + (r * 0.85f * sin(angle)).toFloat()
+                )
+                drawCircle(color = PinkDeep, radius = 7.dp.toPx(), center = dotCenter)
+            }
+
+            featureIcons.forEachIndexed { index, icon ->
+                val a = Math.toRadians(index * 60.0 - 90.0)
+                Box(
+                    modifier = Modifier
+                        .offset(
+                            x = (120.0 * cos(a)).toFloat().dp,
+                            y = (120.0 * sin(a)).toFloat().dp
+                        )
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = PinkDeep, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = current.title,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextDark,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = current.text,
+                fontSize = 16.sp,
+                color = TextDark,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                introPages.indices.forEach { i ->
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (i == page) PinkDeep else PinkMid.copy(alpha = 0.3f))
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                IconButton(onClick = { page = 0 }) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "फिर से सुनें", tint = PinkDeep)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { if (page > 0) page-- }, enabled = page > 0) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "पीछे", tint = PinkDeep)
+                    }
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Button(
+                        onClick = { if (page < lastIndex) page++ else onFinish() },
+                        colors = ButtonDefaults.buttonColors(containerColor = PinkDeep)
+                    ) {
+                        Text(if (page == lastIndex) "शुरू करें" else "Next")
+                        if (page < lastIndex) {
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Icon(Icons.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
