@@ -1,0 +1,145 @@
+package com.rupnath.nevia
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+object NeviaVoice {
+    private const val VOICE = "Aoede"
+    private const val URL_TTS =
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent"
+
+    private val main = Handler(Looper.getMainLooper())
+    private var player: MediaPlayer? = null
+
+    @Volatile
+    private var current = 0
+
+    fun speak(
+        context: Context,
+        apiKey: String,
+        text: String,
+        onStart: () -> Unit = {},
+        onDone: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        stop()
+        val id = current
+        val cache = context.applicationContext.cacheDir
+
+        Thread {
+            try {
+                val audio = download(apiKey, text)
+                val file = File(cache, "nevia_voice_$id.wav")
+                file.writeBytes(audio)
+                main.post {
+                    if (id == current) play(file, onStart, onDone, onError) else file.delete()
+                }
+            } catch (e: IOException) {
+                main.post { if (id == current) onError("Internet check कीजिए") }
+            } catch (e: Exception) {
+                main.post { if (id == current) onError(e.message ?: "आवाज़ नहीं बन पाई") }
+            }
+        }.start()
+    }
+
+    fun stop() {
+        current++
+        player?.release()
+        player = null
+    }
+
+    private fun download(apiKey: String, text: String): ByteArray {
+        val part = JSONObject()
+            .put("text", text)
+            .put(
+                "speech_metadata",
+                JSONObject().put("style", "warm, friendly, cheerful young woman, natural Hinglish")
+            )
+        val content = JSONObject()
+            .put("role", "user")
+            .put("parts", JSONArray().put(part))
+        val config = JSONObject()
+            .put("responseModalities", JSONArray().put("AUDIO"))
+            .put(
+                "speechConfig",
+                JSONObject().put("voiceConfig", JSONObject().put("voice", VOICE))
+            )
+        val body = JSONObject()
+            .put("contents", JSONArray().put(content))
+            .put("generationConfig", config)
+
+        val connection = URL(URL_TTS).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 60000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("x-goog-api-key", apiKey)
+            connection.outputStream.use { it.write(body.toString().toByteArray()) }
+
+            val code = connection.responseCode
+            if (code != 200) {
+                throw IllegalStateException(
+                    when (code) {
+                        400, 401, 403 -> "Key या request में दिक्कत है ($code)"
+                        429 -> "Free limit पूरी हो गई, थोड़ी देर बाद कोशिश करें"
+                        else -> "Gemini से जवाब नहीं आया ($code)"
+                    }
+                )
+            }
+
+            val response = connection.inputStream.bufferedReader().use { it.readText() }
+            val data = JSONObject(response)
+                .getJSONArray("candidates").getJSONObject(0)
+                .getJSONObject("content")
+                .getJSONArray("parts").getJSONObject(0)
+                .getJSONObject("inlineData")
+                .getString("data")
+            return Base64.decode(data, Base64.DEFAULT)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun play(
+        file: File,
+        onStart: () -> Unit,
+        onDone: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        try {
+            val media = MediaPlayer()
+            player = media
+            media.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            media.setDataSource(file.absolutePath)
+            media.setOnCompletionListener {
+                file.delete()
+                stop()
+                onDone()
+            }
+            media.prepare()
+            media.start()
+            onStart()
+        } catch (e: Exception) {
+            file.delete()
+            stop()
+            onError("आवाज़ नहीं चल पाई")
+        }
+    }
+}
