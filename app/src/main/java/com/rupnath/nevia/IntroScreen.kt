@@ -1,5 +1,6 @@
 package com.rupnath.nevia
 
+import android.media.MediaPlayer
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
@@ -37,6 +38,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +53,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -71,7 +75,6 @@ private val introPages = listOf(
     IntroPage("अब शुरू करें", "आगे आपको अपनी Gemini key डालनी होगी, ताकि मैं सोच सकूँ।")
 )
 
-// असली vector icons, हर icon उसके काम से मेल खाता है
 private val featureIcons: List<ImageVector> = listOf(
     Icons.Filled.Mic,
     Icons.Filled.Call,
@@ -83,10 +86,40 @@ private val featureIcons: List<ImageVector> = listOf(
 
 @Composable
 fun IntroScreen(onFinish: () -> Unit) {
+    val context = LocalContext.current
     var page by remember { mutableIntStateOf(0) }
+    var replayTick by remember { mutableIntStateOf(0) }
     var muted by remember { mutableStateOf(false) }
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
     val lastIndex = introPages.size - 1
     val current = introPages[page]
+
+    // पहला page खुलते ही या Replay पर audio शुरू होगी
+    LaunchedEffect(page, replayTick) {
+        player?.release()
+        player = null
+        if (page == 0) {
+            val v = if (muted) 0f else 1f
+            player = MediaPlayer.create(context, R.raw.intro_1)?.apply {
+                setVolume(v, v)
+                start()
+            }
+        }
+    }
+
+    // Mute बदलने पर चल रही audio की आवाज़ भी बदलेगी
+    LaunchedEffect(muted) {
+        val v = if (muted) 0f else 1f
+        player?.setVolume(v, v)
+    }
+
+    // Screen बंद होने पर audio रोक दें
+    DisposableEffect(Unit) {
+        onDispose {
+            player?.release()
+            player = null
+        }
+    }
 
     val infinite = rememberInfiniteTransition(label = "intro")
     val spin by infinite.animateFloat(
@@ -199,7 +232,10 @@ fun IntroScreen(onFinish: () -> Unit) {
             Spacer(modifier = Modifier.height(20.dp))
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                IconButton(onClick = { page = 0 }) {
+                IconButton(onClick = {
+                    page = 0
+                    replayTick++
+                }) {
                     Icon(Icons.Filled.Refresh, contentDescription = "फिर से सुनें", tint = PinkDeep)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
