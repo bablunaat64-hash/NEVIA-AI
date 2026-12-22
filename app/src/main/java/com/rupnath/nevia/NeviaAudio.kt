@@ -1,0 +1,154 @@
+package com.rupnath.nevia
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.media.*
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
+import android.os.Build
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+class NeviaAudio(context: Context) {
+    private val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val queue = LinkedBlockingQueue<ByteArray>()
+
+    @Volatile
+    private var running = false
+    private var recorder: AudioRecord? = null
+    private var track: AudioTrack? = null
+    private var echo: AcousticEchoCanceler? = null
+    private var noise: NoiseSuppressor? = null
+    private var micThread: Thread? = null
+    private var speakerThread: Thread? = null
+
+    @SuppressLint("MissingPermission")
+    fun start(onMic: (ByteArray) -> Unit, onSpeaking: (Boolean) -> Unit): Boolean {
+        stop()
+        val minIn = AudioRecord.getMinBufferSize(
+            16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minIn <= 0) return false
+        val mic = AudioRecord(
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000,
+            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+            maxOf(minIn, 6400)
+        )
+        if (mic.state != AudioRecord.STATE_INITIALIZED) {
+            mic.release()
+            return false
+        }
+        val minOut = AudioTrack.getMinBufferSize(
+            24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+        )
+        val out = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(24000)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .build()
+            )
+            .setBufferSizeInBytes(maxOf(minOut, 9600))
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+
+        recorder = mic
+        track = out
+        if (AcousticEchoCanceler.isAvailable()) {
+            echo = AcousticEchoCanceler.create(mic.audioSessionId)?.apply { enabled = true }
+        }
+        if (NoiseSuppressor.isAvailable()) {
+            noise = NoiseSuppressor.create(mic.audioSessionId)?.apply { enabled = true }
+        }
+        useSpeaker()
+        running = true
+        mic.startRecording()
+        out.play()
+
+        micThread = thread {
+            val buffer = ByteArray(1280)
+            while (running) {
+                val count = mic.read(buffer, 0, buffer.size)
+                if (count > 0) onMic(buffer.copyOf(count)) else if (count < 0) break
+            }
+        }
+        speakerThread = thread {
+            var speaking = false
+            while (running) {
+                val chunk = queue.poll(300, TimeUnit.MILLISECONDS)
+                if (chunk != null) {
+                    if (!speaking) {
+                        speaking = true
+                        onSpeaking(true)
+                    }
+                    out.write(chunk, 0, chunk.size)
+                } else if (speaking) {
+                    speaking = false
+                    if (running) onSpeaking(false)
+                }
+            }
+        }
+        return true
+    }
+
+    fun play(chunk: ByteArray) {
+        if (running) queue.offer(chunk)
+    }
+
+    // Barge-in: बची हुई आवाज़ तुरंत हटाओ
+    fun flush() {
+        queue.clear()
+        track?.let {
+            it.pause()
+            it.flush()
+            it.play()
+        }
+    }
+
+    private fun useSpeaker() {
+        manager.mode = AudioManager.MODE_IN_COMMUNICATION
+        val headsets = listOf(
+            AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+        )
+        if (manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in headsets }) return
+        if (Build.VERSION.SDK_INT >= 31) {
+            manager.availableCommunicationDevices
+                .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                ?.let { manager.setCommunicationDevice(it) }
+        } else {
+            manager.isSpeakerphoneOn = true
+        }
+    }
+
+    fun stop() {
+        if (recorder == null) return
+        running = false
+        queue.clear()
+        recorder?.stop()
+        track?.pause()
+        track?.flush()
+        micThread?.join(500)
+        speakerThread?.join(500)
+        echo?.release()
+        noise?.release()
+        recorder?.release()
+        track?.release()
+        echo = null
+        noise = null
+        recorder = null
+        track = null
+        if (Build.VERSION.SDK_INT >= 31) manager.clearCommunicationDevice()
+        else manager.isSpeakerphoneOn = false
+        manager.mode = AudioManager.MODE_NORMAL
+    }
+}
