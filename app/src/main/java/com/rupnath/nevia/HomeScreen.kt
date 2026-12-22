@@ -150,35 +150,32 @@ fun HomeScreen(onKey: () -> Unit) {
     SideEffect { view.keepScreenOn = liveOn }
 
     Column(
-        Modifier
-            .fillMaxSize()
-            .neviaBackground()
-            .systemBarsPadding()
-            .imePadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+        Modifier.fillMaxSize().neviaBackground().statusBarsPadding().imePadding()
     ) {
-        HomeHeader(onMenu = onKey, onBell = { soon("Notifications") })
-        if (!typing) HomeGreeting()
-        NeviaVisual(Modifier.fillMaxWidth().weight(1f), state)
-        if (reply.isNotEmpty()) {
-            Box(
-                Modifier.fillMaxWidth().heightIn(max = 110.dp).glass(20)
-                    .verticalScroll(rememberScrollState()).padding(14.dp)
-            ) {
-                Text(reply, color = Plum, fontSize = 15.sp)
+        Column(
+            Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)
+        ) {
+            HomeHeader(onMenu = onKey, onBell = { soon("Notifications") })
+            if (!typing) HomeGreeting()
+            NeviaVisual(Modifier.fillMaxWidth().weight(1f), state)
+            if (reply.isNotEmpty()) {
+                Box(
+                    Modifier.fillMaxWidth().heightIn(max = 110.dp).glass(20)
+                        .verticalScroll(rememberScrollState()).padding(14.dp)
+                ) {
+                    Text(reply, color = Plum, fontSize = 15.sp)
+                }
+                Spacer(Modifier.height(10.dp))
             }
-            Spacer(Modifier.height(10.dp))
-        }
-        if (!typing) {
-            MenuRow(soon)
+            if (!typing) {
+                MenuRow(soon)
+                Spacer(Modifier.height(8.dp))
+                InfoRow()
+                Spacer(Modifier.height(12.dp))
+            }
+            ChatBar(input, { input = it }, { soon("Attach") }, { send() })
             Spacer(Modifier.height(8.dp))
-            InfoRow()
-            Spacer(Modifier.height(12.dp))
         }
-        ChatBar(input, { input = it }, { soon("Attach") }, { send() })
-        if (!typing) {
-            Spacer(Modifier.height(12.dp))
-            BottomBar(onMic = { tapMic() }, onSoon = soon)
-        }
+        if (!typing) NeviaNavBar(onMic = { tapMic() }, onSoon = soon)
     }
 }
