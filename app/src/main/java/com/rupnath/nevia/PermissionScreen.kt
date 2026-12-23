@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,8 +26,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -47,30 +53,29 @@ private const val BASIC_TEXT =
     "Boss, I need a few permissions to help with calls, messages and more. Without them, some features will be limited. It's your choice."
 private const val ADVANCED_TEXT = "Give me a little more access to help you better."
 
-private class Basic(val icon: String, val name: String, val perms: List<String>)
+private class Basic(val name: String, val perms: List<String>)
 
 private fun basicList(): List<Basic> {
     val sdk = Build.VERSION.SDK_INT
     return listOf(
-        Basic("🎤", "Microphone", listOf(Manifest.permission.RECORD_AUDIO)),
-        Basic("🔔", "Notifications",
+        Basic("Microphone", listOf(Manifest.permission.RECORD_AUDIO)),
+        Basic("Notifications",
             if (sdk >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()),
-        Basic("📷", "Camera", listOf(Manifest.permission.CAMERA)),
-        Basic("📞", "Phone Calls", listOf(Manifest.permission.CALL_PHONE)),
-        Basic("👤", "Contacts", listOf(Manifest.permission.READ_CONTACTS)),
-        Basic("💬", "SMS",
-            listOf(Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS)),
-        Basic("📍", "Location",
-            listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)),
-        Basic("🖼️", "Gallery & Files",
+        Basic("Camera", listOf(Manifest.permission.CAMERA)),
+        Basic("Phone Calls", listOf(Manifest.permission.CALL_PHONE)),
+        Basic("Contacts", listOf(Manifest.permission.READ_CONTACTS)),
+        Basic("SMS", listOf(Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS)),
+        Basic("Location", listOf(Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION)),
+        Basic("Gallery & Files",
             if (sdk >= 33) listOf(
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
                 Manifest.permission.READ_MEDIA_AUDIO
             ) else listOf(Manifest.permission.READ_EXTERNAL_STORAGE)),
-        Basic("📲", "Call Handling",
-            listOf(Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_PHONE_STATE)),
-        Basic("🎧", "Bluetooth",
+        Basic("Call Handling", listOf(Manifest.permission.ANSWER_PHONE_CALLS,
+            Manifest.permission.READ_PHONE_STATE)),
+        Basic("Bluetooth",
             if (sdk >= 31) listOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyList())
     )
 }
@@ -80,11 +85,11 @@ private fun basicOk(context: Context, item: Basic): Boolean =
     else item.perms.all { has(context, it) }
 
 private val advancedList = listOf(
-    "🔋" to "Battery Optimization",
-    "🪟" to "Display Over Other Apps",
-    "🔔" to "Notification Access",
-    "♿" to "Accessibility Service",
-    "✨" to "Default Assistant"
+    "Battery Optimization",
+    "Display Over Other Apps",
+    "Notification Access",
+    "Accessibility Service",
+    "Default Assistant"
 )
 
 private fun secureHas(context: Context, key: String): Boolean =
@@ -123,7 +128,6 @@ fun PermissionScreen(onDone: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val basics = remember { basicList() }
-
     var page by rememberSaveable { mutableIntStateOf(0) }
     var step by rememberSaveable { mutableIntStateOf(-1) }
     var waiting by rememberSaveable { mutableStateOf(false) }
@@ -222,7 +226,7 @@ fun PermissionScreen(onDone: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.fillMaxWidth()) {
-            SmallIcon(if (muted) "🔇" else "🔊") { muted = !muted }
+            PermMute(muted) { muted = !muted }
         }
 
         Column(
@@ -250,11 +254,11 @@ fun PermissionScreen(onDone: () -> Unit) {
                             val item = basics[i]
                             val ok = states.getOrElse(i) { false }
                             val status = when {
-                                ok -> "✓ On"
+                                ok -> "On"
                                 item.name in blocked -> "Settings में चालू करें"
                                 else -> "Allow"
                             }
-                            PermCard(item.icon, item.name, status, ok, Modifier.weight(1f)) {
+                            PermCard(item.name, status, ok, Modifier.weight(1f)) {
                                 if (ok || step >= 0) return@PermCard
                                 if (item.name in blocked) {
                                     settingsLauncher.launch(appPage(context))
@@ -267,9 +271,9 @@ fun PermissionScreen(onDone: () -> Unit) {
                     }
                 }
             } else {
-                advancedList.forEachIndexed { i, (icon, name) ->
+                advancedList.forEachIndexed { i, name ->
                     val ok = states.getOrElse(i) { false }
-                    PermCard(icon, name, if (ok) "✓ On" else "Allow", ok, Modifier.fillMaxWidth()) {
+                    PermCard(name, if (ok) "On" else "Allow", ok, Modifier.fillMaxWidth()) {
                         if (!ok && step < 0) {
                             goNext = false
                             step = 0
@@ -304,7 +308,12 @@ fun PermissionScreen(onDone: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SmallIcon("↺") { replay++ }
+            Box(
+                modifier = Modifier.size(48.dp).clickable { replay++ },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("↺", color = Color.White, fontSize = 32.sp)
+            }
             Spacer(Modifier.weight(1f))
             if (page == 1) {
                 Text(
@@ -338,18 +347,42 @@ fun PermissionScreen(onDone: () -> Unit) {
 }
 
 @Composable
-private fun SmallIcon(icon: String, onClick: () -> Unit) {
+private fun PermMute(muted: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier.size(48.dp).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(icon, color = Color.White, fontSize = 24.sp)
+        Canvas(Modifier.size(26.dp)) {
+            val w = size.width
+            val h = size.height
+            val speaker = Path().apply {
+                moveTo(w * 0.05f, h * 0.35f)
+                lineTo(w * 0.25f, h * 0.35f)
+                lineTo(w * 0.52f, h * 0.12f)
+                lineTo(w * 0.52f, h * 0.88f)
+                lineTo(w * 0.25f, h * 0.65f)
+                lineTo(w * 0.05f, h * 0.65f)
+                close()
+            }
+            drawPath(speaker, Color.White)
+            val line = 2.5.dp.toPx()
+            if (muted) {
+                drawLine(Color.White, Offset(w * 0.65f, h * 0.35f), Offset(w * 0.95f, h * 0.65f), line, StrokeCap.Round)
+                drawLine(Color.White, Offset(w * 0.95f, h * 0.35f), Offset(w * 0.65f, h * 0.65f), line, StrokeCap.Round)
+            } else {
+                drawArc(
+                    Color.White, -45f, 90f, false,
+                    topLeft = Offset(w * 0.3f, h * 0.2f),
+                    size = Size(w * 0.6f, h * 0.6f),
+                    style = Stroke(line, cap = StrokeCap.Round)
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun PermCard(
-    icon: String,
     name: String,
     status: String,
     ok: Boolean,
@@ -364,22 +397,10 @@ private fun PermCard(
             .background(Color(0xFF0D0620))
             .border(1.5.dp, if (ok) OnboardBlue else OnboardPurple, shape)
             .clickable(onClick = onClick)
-            .padding(10.dp),
+            .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(icon, fontSize = 22.sp)
-        Text(
-            name,
-            color = Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            status,
-            color = if (ok) OnboardBlue else OnboardPink,
-            fontSize = 11.sp,
-            textAlign = TextAlign.Center
-        )
+        Text(name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(status, color = if (ok) OnboardBlue else OnboardPink, fontSize = 11.sp, textAlign = TextAlign.Center)
     }
 }
