@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -17,6 +18,7 @@ object NeviaVoice {
     private const val VOICE = "Aoede"
     private const val URL_TTS =
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent"
+    private const val DEFAULT_RATE = 24000
 
     private val main = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
@@ -59,12 +61,7 @@ object NeviaVoice {
     }
 
     private fun download(apiKey: String, text: String): ByteArray {
-        val part = JSONObject()
-            .put("text", text)
-            .put(
-                "speech_metadata",
-                JSONObject().put("style", "warm, friendly, cheerful young woman, natural Hinglish")
-            )
+        val part = JSONObject().put("text", text)
         val content = JSONObject()
             .put("role", "user")
             .put("parts", JSONArray().put(part))
@@ -72,7 +69,7 @@ object NeviaVoice {
             .put("responseModalities", JSONArray().put("AUDIO"))
             .put(
                 "speechConfig",
-                JSONObject().put("voiceConfig", JSONObject().put("voice", VOICE))
+                JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", VOICE)))
             )
         val body = JSONObject()
             .put("contents", JSONArray().put(content))
@@ -100,16 +97,58 @@ object NeviaVoice {
             }
 
             val response = connection.inputStream.bufferedReader().use { it.readText() }
-            val data = JSONObject(response)
+            val inline = JSONObject(response)
                 .getJSONArray("candidates").getJSONObject(0)
                 .getJSONObject("content")
                 .getJSONArray("parts").getJSONObject(0)
                 .getJSONObject("inlineData")
-                .getString("data")
-            return Base64.decode(data, Base64.DEFAULT)
+            val raw = Base64.decode(inline.getString("data"), Base64.DEFAULT)
+            val mime = inline.optString("mimeType", "")
+
+            // अगर जवाब पहले से WAV है तो वैसे ही, वरना कच्चे PCM पर WAV header लगाओ
+            return if (mime.contains("wav")) {
+                raw
+            } else {
+                val rate = Regex("rate=(\\d+)").find(mime)?.groupValues?.get(1)?.toIntOrNull() ?: DEFAULT_RATE
+                pcmToWav(raw, rate)
+            }
         } finally {
             connection.disconnect()
         }
+    }
+
+    // 16-bit mono PCM को WAV फ़ाइल में बदलने के लिए 44 byte का header
+    private fun pcmToWav(pcm: ByteArray, sampleRate: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val dataLen = pcm.size
+        val byteRate = sampleRate * 2
+
+        fun writeInt(v: Int) {
+            out.write(v and 0xff)
+            out.write((v shr 8) and 0xff)
+            out.write((v shr 16) and 0xff)
+            out.write((v shr 24) and 0xff)
+        }
+        fun writeShort(v: Int) {
+            out.write(v and 0xff)
+            out.write((v shr 8) and 0xff)
+        }
+
+        out.write("RIFF".toByteArray())
+        writeInt(36 + dataLen)
+        out.write("WAVE".toByteArray())
+        out.write("fmt ".toByteArray())
+        writeInt(16)
+        writeShort(1)
+        writeShort(1)
+        writeInt(sampleRate)
+        writeInt(byteRate)
+        writeShort(2)
+        writeShort(16)
+        out.write("data".toByteArray())
+        writeInt(dataLen)
+        out.write(pcm)
+        return out.toByteArray()
     }
 
     private fun play(
