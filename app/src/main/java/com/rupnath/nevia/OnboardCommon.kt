@@ -29,6 +29,7 @@ val OnboardLavender = Color(0xFFC4B5FD)
 val OnboardPurple = Color(0xFF9B3DFF)
 val OnboardBlue = Color(0xFF3DA5FF)
 val OnboardPink = Color(0xFFE040FB)
+private val OnboardCyan = Color(0xFF42D9FF)
 
 class OnboardVoice {
     var progress by mutableFloatStateOf(0f)
@@ -81,87 +82,160 @@ fun rememberOnboardVoice(res: Int, muted: Boolean, replay: Int): OnboardVoice {
 }
 
 @Composable
-fun OnboardOrb(modifier: Modifier, power: Float, nameSize: Int = 38) {
+fun OnboardOrb(
+    modifier: Modifier,
+    power: Float,
+    nameSize: Int = 38,
+    showName: Boolean = true,
+    check: Boolean = false
+) {
     val t = rememberInfiniteTransition(label = "orb")
     val spin by t.animateFloat(
-        0f, 360f, infiniteRepeatable(tween(8000, easing = LinearEasing)), label = "spin"
+        0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "spin"
     )
     val pulse by t.animateFloat(
-        0.96f, 1.04f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "pulse"
+        0.97f, 1.03f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "pulse"
+    )
+    val rise by t.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(4000, easing = LinearEasing)), label = "rise"
     )
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f
+            val cx = center.x
+            val cy = center.y
             val ringR = r * 0.58f * pulse
+            val py = cy + r * 0.82f
+
+            // पीछे की चमक
             drawCircle(
                 brush = Brush.radialGradient(
-                    listOf(OnboardPurple.copy(0.6f * power), OnboardBlue.copy(0.2f * power), Color.Transparent),
-                    center, r
+                    listOf(OnboardPurple.copy(0.55f * power), OnboardBlue.copy(0.22f * power), Color.Transparent),
+                    center, r * 1.15f
                 ),
-                radius = r, center = center
+                radius = r * 1.15f, center = center
             )
-            drawLine(
-                brush = Brush.verticalGradient(listOf(Color.Transparent, OnboardBlue, Color.Transparent)),
-                start = Offset(center.x, 0f), end = Offset(center.x, size.height),
-                strokeWidth = 3.dp.toPx(), alpha = power
-            )
-            // नीचे चमकता platform
-            val py = center.y + r * 0.82f
-            for (k in 1..3) {
-                val w = r * 0.3f * k * pulse
-                drawOval(
-                    color = if (k == 2) OnboardPurple else OnboardBlue,
-                    topLeft = Offset(center.x - w, py - w * 0.16f),
-                    size = Size(w * 2, w * 0.32f),
-                    alpha = power * (1f - k * 0.2f),
-                    style = Stroke(2.dp.toPx())
+
+            // ऊपर से नीचे रोशनी की लकीरें
+            for (k in -3..3) {
+                val x = cx + k * r * 0.07f
+                drawLine(
+                    brush = Brush.verticalGradient(
+                        listOf(Color.Transparent, if (k % 2 == 0) OnboardBlue else OnboardPurple, Color.Transparent)
+                    ),
+                    start = Offset(x, 0f), end = Offset(x, size.height),
+                    strokeWidth = if (k == 0) 3.dp.toPx() else 1.dp.toPx(),
+                    alpha = power * if (k == 0) 1f else 0.45f
                 )
             }
+
+            // नीचे चमकता platform
+            drawOval(
+                brush = Brush.radialGradient(
+                    listOf(OnboardCyan.copy(0.8f * power), OnboardPurple.copy(0.3f * power), Color.Transparent),
+                    Offset(cx, py), r * 0.6f
+                ),
+                topLeft = Offset(cx - r * 0.6f, py - r * 0.14f),
+                size = Size(r * 1.2f, r * 0.28f)
+            )
+            for (k in 1..5) {
+                val w = r * 0.21f * k * pulse
+                val color = if (k % 2 == 0) OnboardPurple else OnboardBlue
+                val topLeft = Offset(cx - w, py - w * 0.16f)
+                val oval = Size(w * 2, w * 0.32f)
+                drawOval(color, topLeft, oval, alpha = power * 0.2f, style = Stroke(7.dp.toPx()))
+                drawOval(color, topLeft, oval, alpha = power * (1f - k * 0.12f), style = Stroke(1.5.dp.toPx()))
+            }
+
             // घूमती elliptical rings
-            listOf(-18f to OnboardPink, 16f to OnboardBlue, 0f to OnboardPurple).forEach { (tilt, c) ->
+            listOf(-18f to OnboardPink, 16f to OnboardBlue, 4f to OnboardPurple).forEachIndexed { i, (tilt, c) ->
                 rotate(tilt) {
-                    val w = r * 0.92f
-                    val h = r * 0.27f
-                    drawOval(
-                        c, Offset(center.x - w, center.y - h), Size(w * 2, h * 2),
-                        alpha = 0.7f * power, style = Stroke(2.dp.toPx())
-                    )
-                    val a = Math.toRadians((spin + tilt * 5).toDouble())
-                    drawCircle(
-                        Color.White, 3.dp.toPx(),
-                        Offset(center.x + w * cos(a).toFloat(), center.y + h * sin(a).toFloat()),
-                        alpha = power
-                    )
+                    val w = r * (0.98f - i * 0.05f)
+                    val h = r * (0.28f - i * 0.03f)
+                    val topLeft = Offset(cx - w, cy - h)
+                    val oval = Size(w * 2, h * 2)
+                    drawOval(c, topLeft, oval, alpha = 0.18f * power, style = Stroke(8.dp.toPx()))
+                    drawOval(c, topLeft, oval, alpha = 0.85f * power, style = Stroke(1.8.dp.toPx()))
+                    val a = Math.toRadians((spin * 2 + i * 120f).toDouble())
+                    val dot = Offset(cx + w * cos(a).toFloat(), cy + h * sin(a).toFloat())
+                    drawCircle(c, 8.dp.toPx(), dot, alpha = 0.4f * power)
+                    drawCircle(Color.White, 3.dp.toPx(), dot, alpha = power)
                 }
             }
+
+            // बीच का core
             drawCircle(Color.Black, ringR, center)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color.Transparent, Color.Transparent, OnboardPurple.copy(0.55f * power)),
+                    center, ringR
+                ),
+                radius = ringR, center = center
+            )
             rotate(spin) {
                 val sweep = Brush.sweepGradient(
-                    listOf(OnboardPink, OnboardPurple, OnboardBlue, Color(0xFF42D9FF), OnboardPink),
+                    listOf(OnboardPink, OnboardPurple, OnboardBlue, OnboardCyan, OnboardPink),
                     center
                 )
-                for ((width, a) in listOf(24f to 0.12f, 13f to 0.3f, 6f to 0.95f)) {
+                for ((width, a) in listOf(28f to 0.12f, 15f to 0.3f, 7f to 0.95f)) {
                     drawCircle(sweep, ringR, center, alpha = a * power, style = Stroke(width.dp.toPx()))
                 }
             }
-            drawCircle(Color.White, ringR, center, alpha = 0.8f * power, style = Stroke(1.5.dp.toPx()))
-            // particles
-            for (k in 0 until 24) {
-                val a = Math.toRadians((k * 15f + spin * 0.5f).toDouble())
-                val d = r * (0.68f + (k % 5) * 0.07f)
+            drawCircle(Color.White, ringR, center, alpha = 0.85f * power, style = Stroke(1.5.dp.toPx()))
+            drawCircle(OnboardBlue, ringR * 0.86f, center, alpha = 0.45f * power, style = Stroke(1.dp.toPx()))
+            drawCircle(OnboardPurple, ringR * 1.17f, center, alpha = 0.4f * power, style = Stroke(1.dp.toPx()))
+
+            // particles (टिमटिमाते)
+            for (k in 0 until 40) {
+                val a = Math.toRadians((k * 67f + spin).toDouble())
+                val d = r * (0.66f + (k % 7) * 0.065f)
+                val twinkle = 0.55f + 0.45f * sin(Math.toRadians((spin * 4 + k * 37f).toDouble())).toFloat()
                 drawCircle(
                     if (k % 2 == 0) OnboardPink else OnboardBlue,
-                    (1f + k % 3).dp.toPx(),
-                    Offset(center.x + d * cos(a).toFloat(), center.y + d * sin(a).toFloat()),
-                    alpha = 0.7f * power
+                    (0.8f + k % 3 * 0.8f).dp.toPx(),
+                    Offset(cx + d * cos(a).toFloat(), cy + d * sin(a).toFloat()),
+                    alpha = twinkle * power
+                )
+            }
+            // platform से ऊपर उठते कण
+            for (k in 0 until 14) {
+                val p = (rise + k / 14f) % 1f
+                val x = cx + ((k * 37) % 100 - 50) / 100f * r * 0.8f
+                drawCircle(
+                    OnboardCyan, 1.5.dp.toPx(),
+                    Offset(x, py - p * r * 0.55f),
+                    alpha = (1f - p) * power
+                )
+            }
+
+            // S5 का check mark
+            if (check) {
+                val cr = ringR * 0.6f
+                drawCircle(OnboardCyan, cr, center, alpha = 0.25f * power, style = Stroke(10.dp.toPx()))
+                drawCircle(OnboardCyan, cr, center, alpha = power, style = Stroke(3.dp.toPx()))
+                val tick = Path().apply {
+                    moveTo(cx - cr * 0.45f, cy)
+                    lineTo(cx - cr * 0.1f, cy + cr * 0.35f)
+                    lineTo(cx + cr * 0.5f, cy - cr * 0.3f)
+                }
+                drawPath(
+                    tick, OnboardCyan, alpha = 0.35f * power,
+                    style = Stroke(20.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+                drawPath(
+                    tick, Color.White, alpha = power,
+                    style = Stroke(9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
             }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val white = Color.White.copy(alpha = power)
-            Text("NEVIA", color = white, fontSize = nameSize.sp, fontWeight = FontWeight.Bold)
-            Text("AI", color = white, fontSize = (nameSize * 0.6f).sp, fontWeight = FontWeight.Bold)
-            Text("∞", color = OnboardPink.copy(alpha = power), fontSize = (nameSize * 0.9f).sp)
+        if (showName && !check) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val style = TextStyle(shadow = Shadow(OnboardPurple, Offset.Zero, 24f))
+                val white = Color.White.copy(alpha = power)
+                Text("NEVIA", color = white, fontSize = nameSize.sp, fontWeight = FontWeight.Bold, style = style)
+                Text("AI", color = white, fontSize = (nameSize * 0.6f).sp, fontWeight = FontWeight.Bold, style = style)
+                Text("∞", color = OnboardPink.copy(alpha = power), fontSize = (nameSize * 0.9f).sp, style = style)
+            }
         }
     }
 }
