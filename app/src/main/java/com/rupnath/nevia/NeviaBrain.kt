@@ -3,14 +3,15 @@ package com.rupnath.nevia
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
 object NeviaBrain {
-    private const val URL_CHAT =
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+    private const val BASE =
+        "https://generativelanguage.googleapis.com/v1beta/models/"
 
     private const val PERSONALITY =
         "You are NEVIA, a friendly, warm, slightly playful female AI assistant on an Android phone. " +
@@ -32,7 +33,7 @@ object NeviaBrain {
 
         Thread {
             try {
-                val reply = request(apiKey, past, question)
+                val reply = askWithFallback(apiKey, past, question)
                 main.post {
                     history.add("user" to question)
                     history.add("model" to reply)
@@ -50,7 +51,44 @@ object NeviaBrain {
         .put("role", role)
         .put("parts", JSONArray().put(JSONObject().put("text", text)))
 
+    private class ApiError(val code: Int, val detail: String) : Exception()
+
+    // एक-एक model आज़माते हैं, हर model सिर्फ़ एक बार
+    private fun askWithFallback(
+        apiKey: String,
+        past: List<Pair<String, String>>,
+        question: String
+    ): String {
+        var problem = "Free limit पूरी हो गई, थोड़ी देर बाद पूछिए"
+        var networkFailures = 0
+
+        for (model in NeviaModels.ready(NeviaModels.TEXT)) {
+            try {
+                return request(model, apiKey, past, question)
+            } catch (e: ApiError) {
+                // गलत key हर model पर गलत ही रहेगी
+                if (e.code == 401 || e.code == 403 || e.detail.contains("API_KEY_INVALID")) {
+                    throw IllegalStateException("Key में दिक्कत है (${e.code})")
+                }
+                when (e.code) {
+                    429 -> NeviaModels.rest(model, if (e.detail.contains("PerDay")) 3600 else 60)
+                    404 -> NeviaModels.rest(model, 21600)
+                    in 500..599 -> NeviaModels.rest(model, 30)
+                }
+                if (e.code != 429) problem = "Gemini से जवाब नहीं आया (${e.code})"
+            } catch (e: IOException) {
+                // Internet ही बंद हो तो सारे model आज़माने का फ़ायदा नहीं
+                if (++networkFailures >= 2) throw e
+                problem = "Internet check कीजिए"
+            } catch (e: JSONException) {
+                problem = "Gemini का जवाब समझ नहीं आया"
+            }
+        }
+        throw IllegalStateException(problem)
+    }
+
     private fun request(
+        model: String,
         apiKey: String,
         past: List<Pair<String, String>>,
         question: String
@@ -66,7 +104,7 @@ object NeviaBrain {
             )
             .put("contents", contents)
 
-        val connection = URL(URL_CHAT).openConnection() as HttpURLConnection
+        val connection = URL("$BASE$model:generateContent").openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 15000
@@ -78,13 +116,8 @@ object NeviaBrain {
 
             val code = connection.responseCode
             if (code != 200) {
-                throw IllegalStateException(
-                    when (code) {
-                        400, 401, 403 -> "Key या request में दिक्कत है ($code)"
-                        429 -> "Free limit पूरी हो गई, थोड़ी देर बाद पूछिए"
-                        else -> "Gemini से जवाब नहीं आया ($code)"
-                    }
-                )
+                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }
+                throw ApiError(code, detail.orEmpty())
             }
 
             val response = connection.inputStream.bufferedReader().use { it.readText() }
