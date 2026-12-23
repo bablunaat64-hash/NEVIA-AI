@@ -208,7 +208,7 @@ fun PermissionScreen(onDone: () -> Unit) {
     }
 
     // आवाज़ की file न हो तो सिर्फ़ text दिखेगा
-    val voiceName = if (page == 0) "onboard_permissions" else "onboard_advanced"
+    val voiceName = if (page == 0) "onboard_basic" else "onboard_advanced"
     val res = context.resources.getIdentifier(voiceName, "raw", context.packageName)
     val voice = if (res != 0) rememberOnboardVoice(res, muted, replay) else null
 
