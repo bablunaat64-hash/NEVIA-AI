@@ -8,10 +8,10 @@ import android.os.Looper
 import android.widget.Toast
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -66,6 +67,11 @@ private const val CHECK_DELAY_MS = 1000L
 private const val ACTIVATE_FROM_MS = 26400
 private const val ACTIVATION_TEXT = "अब मैं सोच सकती हूँ!"
 
+// API से बोले जाने वाले दो पेज
+private const val STEP2_VOICE = "अब आपका फ़ोन आपकी आवाज़ से कंट्रोल होगा।"
+private const val STEP3_VOICE = "Welcome to Future, Boss"
+private const val STEP3_CAPTION = "WELCOME TO FUTURE, BOSS"
+
 private val KeyBlack = Color(0xFF000000)
 private val KeyPurple = Color(0xFF9B3DFF)
 private val KeyBlue = Color(0xFF3DA5FF)
@@ -81,12 +87,25 @@ fun KeyScreen(onDone: () -> Unit) {
     var checking by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf(false) }
     var caption by remember { mutableStateOf("") }
+    // 0 = key डालना / activation, 1 = "आपका फ़ोन" पेज, 2 = "Welcome" पेज
+    var step by remember { mutableStateOf(0) }
+    var voiceStarted by remember { mutableStateOf(false) }
+    var voiceDone by remember { mutableStateOf(false) }
 
-    // Key सफल होने पर AI Core का activation animation
     val activate by animateFloatAsState(
         targetValue = if (success) 1f else 0f,
         animationSpec = tween(1400),
         label = "activate"
+    )
+    val glowTarget = when (step) {
+        1 -> 1.12f
+        2 -> 1.25f
+        else -> 1f
+    }
+    val glow by animateFloatAsState(
+        targetValue = glowTarget,
+        animationSpec = tween(900),
+        label = "glow"
     )
     val infinite = rememberInfiniteTransition(label = "key")
     val pulse by infinite.animateFloat(
@@ -132,7 +151,7 @@ fun KeyScreen(onDone: () -> Unit) {
         }
     }
 
-    // सिर्फ़ API connect होने के बाद: आवाज़ का आख़िरी वाक्य + धीरे-धीरे caption
+    // Step 0: key सफल होने पर audio file से "अब मैं सोच सकती हूँ!" और activation
     LaunchedEffect(success) {
         if (!success) return@LaunchedEffect
         val mp = MediaPlayer.create(context, R.raw.intro_1)
@@ -146,11 +165,58 @@ fun KeyScreen(onDone: () -> Unit) {
                 caption = ACTIVATION_TEXT.take(i)
                 delay(70L)
             }
-            delay(1200L)
-            onDone()
+            delay(300L)
+            step = 1
         } finally {
             mp?.release()
         }
+    }
+
+    // Step 1 और 2: API की आवाज़ के साथ caption, फिर अगला पेज या Home
+    LaunchedEffect(step) {
+        if (step == 0) return@LaunchedEffect
+        val key = NeviaKey.load(context)
+        if (key == null) {
+            onDone()
+            return@LaunchedEffect
+        }
+        val voiceLine = if (step == 1) STEP2_VOICE else STEP3_VOICE
+        val captionText = if (step == 1) STEP2_VOICE else STEP3_CAPTION
+
+        voiceStarted = false
+        voiceDone = false
+        caption = ""
+        NeviaVoice.speak(
+            context,
+            key,
+            voiceLine,
+            onStart = { voiceStarted = true },
+            onDone = { voiceDone = true },
+            onError = { voiceDone = true }
+        )
+
+        // आवाज़ शुरू होने तक इंतज़ार (ज़्यादा से ज़्यादा 8 सेकंड)
+        var waited = 0
+        while (!voiceStarted && !voiceDone && waited < 8000) {
+            delay(50L)
+            waited += 50
+        }
+
+        // Caption धीरे-धीरे आएगा
+        for (i in 1..captionText.length) {
+            caption = captionText.take(i)
+            delay(60L)
+        }
+
+        // आवाज़ खत्म होने का इंतज़ार (ज़्यादा से ज़्यादा 15 सेकंड)
+        var finishedWait = 0
+        while (!voiceDone && finishedWait < 15000) {
+            delay(100L)
+            finishedWait += 100
+        }
+        delay(700L)
+
+        if (step == 1) step = 2 else onDone()
     }
 
     Column(
@@ -170,7 +236,7 @@ fun KeyScreen(onDone: () -> Unit) {
                 val c = center
                 val r = size.minDimension / 2f
                 val level = activate
-                val core = r * 0.32f * pulse * (0.35f + 0.65f * level)
+                val core = r * 0.32f * pulse * (0.35f + 0.65f * level) * glow
 
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -201,7 +267,7 @@ fun KeyScreen(onDone: () -> Unit) {
                             startAngle = spin + k * 120f,
                             sweepAngle = 70f,
                             useCenter = false,
-                            topLeft = androidx.compose.ui.geometry.Offset(c.x - orbit, c.y - orbit),
+                            topLeft = Offset(c.x - orbit, c.y - orbit),
                             size = Size(orbit * 2, orbit * 2),
                             style = Stroke(width = 1.5.dp.toPx())
                         )
@@ -264,15 +330,17 @@ fun KeyScreen(onDone: () -> Unit) {
                 textAlign = TextAlign.Center
             )
         } else {
-            // Caption: धीरे-धीरे आएगा, बोले गए वाक्य के साथ
+            // Caption: हर पेज का वाक्य बोलने के साथ धीरे-धीरे आएगा
             Spacer(Modifier.height(24.dp))
-            Text(
-                caption,
-                color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center
-            )
+            Box(modifier = Modifier.fillMaxWidth().height(90.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    caption,
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
