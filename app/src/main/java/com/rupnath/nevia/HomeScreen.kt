@@ -41,6 +41,9 @@ fun HomeScreen(onKey: () -> Unit) {
     }
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
+    // पिछली बातचीत वापस लाना
+    LaunchedEffect(Unit) { NeviaBrain.load(context) }
+
     val live = remember {
         NeviaLive(
             context,
@@ -128,6 +131,15 @@ fun HomeScreen(onKey: () -> Unit) {
             } else {
                 "Key ऐसे भेजिए: search key tvly-आपकी-key"
             }
+            return
+        }
+
+        // पुरानी बातचीत मिटाना
+        if (Regex("(?i)^(history|chat|हिस्ट्री|चैट)\\s*(मिटाओ|मिटा दो|साफ़ करो|delete|clear|mitao)[।.!]?$")
+                .matches(question)
+        ) {
+            NeviaBrain.forget()
+            reply = "पुरानी बातचीत मिटा दी, Boss।"
             return
         }
 
