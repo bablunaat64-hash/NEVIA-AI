@@ -1,5 +1,6 @@
 package com.rupnath.nevia
 
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -9,9 +10,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
@@ -29,9 +33,21 @@ private val navItems = listOf(
 )
 
 @Composable
-fun NeviaNavBar(onMic: () -> Unit, onSoon: (String) -> Unit) {
+fun NeviaNavBar(onMic: () -> Unit, liveOn: Boolean = false, onSoon: (String) -> Unit) {
     val pages = navItems.chunked(4)
     val pager = rememberPagerState(pageCount = { pages.size })
+
+    // Ring को घुमाने वाला animation (सिर्फ़ listening के समय दिखता है)
+    val infinite = rememberInfiniteTransition(label = "ring")
+    val ringAngle by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ringAngle"
+    )
 
     Box(Modifier.fillMaxWidth()) {
         Box(
@@ -85,7 +101,7 @@ fun NeviaNavBar(onMic: () -> Unit, onSoon: (String) -> Unit) {
             }
         }
 
-        // Mic, glow और दो rings
+        // Mic, glow और rings
         Box(
             Modifier
                 .align(Alignment.TopCenter)
@@ -99,16 +115,33 @@ fun NeviaNavBar(onMic: () -> Unit, onSoon: (String) -> Unit) {
                         ),
                         radius = r + 22.dp.toPx()
                     )
-                    drawCircle(
-                        DeepPink.copy(alpha = 0.35f),
-                        radius = r + 5.dp.toPx(),
-                        style = Stroke(1.dp.toPx())
-                    )
-                    drawCircle(
-                        DeepPink.copy(alpha = 0.18f),
-                        radius = r + 10.dp.toPx(),
-                        style = Stroke(1.dp.toPx())
-                    )
+                    if (!liveOn) {
+                        // Idle में पुराने दो स्थिर rings
+                        drawCircle(
+                            DeepPink.copy(alpha = 0.35f),
+                            radius = r + 5.dp.toPx(),
+                            style = Stroke(1.dp.toPx())
+                        )
+                        drawCircle(
+                            DeepPink.copy(alpha = 0.18f),
+                            radius = r + 10.dp.toPx(),
+                            style = Stroke(1.dp.toPx())
+                        )
+                    } else {
+                        // Listening में तीन पतली घूमती neon arcs
+                        val arcR = r + 12.dp.toPx()
+                        for (k in 0..2) {
+                            drawArc(
+                                color = NeonPink.copy(alpha = 0.75f),
+                                startAngle = ringAngle + k * 120f,
+                                sweepAngle = 70f,
+                                useCenter = false,
+                                topLeft = Offset(center.x - arcR, center.y - arcR),
+                                size = Size(arcR * 2, arcR * 2),
+                                style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                        }
+                    }
                 }
                 .shadow(14.dp, CircleShape, ambientColor = NeonPink, spotColor = NeonPink)
                 .clip(CircleShape)
@@ -117,7 +150,13 @@ fun NeviaNavBar(onMic: () -> Unit, onSoon: (String) -> Unit) {
                 .clickable(onClick = onMic),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.Mic, "Mic", tint = Color.White, modifier = Modifier.size(36.dp))
+            if (liveOn) {
+                // सफ़ेद चौकोर Stop
+                Icon(Icons.Rounded.Stop, "Stop", tint = Color.White, modifier = Modifier.size(30.dp))
+            } else {
+                // सफ़ेद Mic
+                Icon(Icons.Rounded.Mic, "Mic", tint = Color.White, modifier = Modifier.size(36.dp))
+            }
         }
 
         // पन्ने के बिंदु
