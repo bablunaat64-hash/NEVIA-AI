@@ -20,16 +20,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
@@ -42,101 +45,110 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val PinkLight = Color(0xFFFFE4EF)
-private val PinkMid = Color(0xFFFF7EB3)
-private val PinkDeep = Color(0xFFE0457B)
-private val TextDark = Color(0xFF4A1632)
+private val BgBlack = Color(0xFF000000)
+private val NeonPurple = Color(0xFF9B3DFF)
+private val NeonBlue = Color(0xFF3DA5FF)
+private val SubtlePink = Color(0xFFFF5FD2)
 
-// audio = raw file का id; null मतलब इस page की audio अभी नहीं है
-private data class IntroPage(val title: String, val text: String, val audio: Int?)
+// Audio इसी समय (सेकंड) पर रोकी जाएगी। इसके बाद का "अब मैं सोच सकती हूँ" API connect होने के बाद जुड़ेगा।
+private const val STOP_SEC = 26.3f
+// हर icon कितने सेकंड में AI Core से बाहर उड़कर orbit पर पहुँचेगा
+private const val ICON_FLY_SEC = 0.6f
+// Icon orbit की त्रिज्या (dp)
+private const val ORBIT_DP = 120f
 
-private val introPages = listOf(
-    IntroPage(
-        "मैं... सुन रही हूँ।",
-        "तुम जो भी कहोगे... मैं उसे याद रखने की कोशिश करूँगी।\n\nकॉल करना हो, अलार्म लगाना हो, गाने सुनने हों या तुम्हें कुछ याद दिलाना हो... मैं तुम्हारे बहुत से काम संभाल सकती हूँ।\n\nबस... एक छोटा-सा कदम और बाकी है।\n\nतुम्हारी AI... तुम्हारी अपनी आवाज़।\n\nतो चलो... शुरुआत करते हैं।",
-        R.raw.intro_1
-    ),
-    IntroPage(
-        "अब... मेरा दिमाग जुड़ रहा है।",
-        "बस एक बार अपनी Gemini key डाल दीजिए। मैं उसे फ़ोन में सुरक्षित रखूँगी, और उसी से सोचूँगी।\n\nKey जुड़ते ही... मैं आपके सवालों पर सोचना शुरू कर दूँगी।\n\nतो चलिए, देखते हैं मैं कितना अच्छा जुड़ पाती हूँ।",
-        R.raw.intro_2
-    ),
-    IntroPage(
-        "Voice और Phone Control",
-        "अब मुझे आपकी आवाज़ सुनने के लिए Microphone चाहिए।\n\nफ़ोन के काम करने के लिए कुछ Permissions भी चाहिए, जैसे call, alarm और volume।\n\nकुछ Permissions आप यहीं दे देंगे, और कुछ के लिए मैं आपको सही Settings में ले चलूँगी।\n\nआपकी इजाज़त के बिना मैं कुछ नहीं करूँगी।",
-        R.raw.intro_3
-    ),
-    IntroPage(
-        "अब शुरू करें",
-        "अब बस आख़िरी कदम है।\n\nआपकी Permissions पूरी हो गईं, और मेरा Setup भी पूरा हो चुका है।\n\nअब मैं आपके लिए तैयार हूँ।",
-        R.raw.intro_4
-    )
+private data class IntroCaption(val start: Float, val end: Float, val text: String)
+private data class IntroFeature(val start: Float, val icon: ImageVector, val label: String)
+
+// समय अनुमानित हैं (Gemini रिपोर्ट के आधार पर)। फ़ोन में फ़ाइल चलाकर इन्हें जाँचना होगा।
+private val voiceCaptions = listOf(
+    IntroCaption(0.2f, 1.8f, "मैं सुन रही हूँ।"),
+    IntroCaption(2.5f, 6.5f, "नमस्ते! मैं NEVIA हूँ। आपकी नई AI फोन साथी।"),
+    IntroCaption(19.0f, 21.2f, "अब मैं सब संभाल लूँगी।"),
+    IntroCaption(21.5f, 26.2f, "अब चलो, मेरा दिमाग जोड़ते हैं GOOGLE GEMINI की फ्री API की से।")
 )
 
-private val featureIcons: List<ImageVector> = listOf(
-    Icons.Filled.Mic,
-    Icons.Filled.Call,
-    Icons.Filled.VolumeUp,
-    Icons.Filled.Alarm,
-    Icons.Filled.MusicNote,
-    Icons.Filled.PhotoCamera
+private val features = listOf(
+    IntroFeature(7.0f, Icons.Filled.Call, "कॉल"),
+    IntroFeature(8.4f, Icons.Filled.Email, "मैसेज"),
+    IntroFeature(10.0f, Icons.Filled.MusicNote, "गाना"),
+    IntroFeature(11.5f, Icons.Filled.Build, "कोडिंग"),
+    IntroFeature(13.2f, Icons.Filled.Phone, "फोन कंट्रोल"),
+    IntroFeature(15.2f, Icons.Filled.Apps, "ऐप्स"),
+    IntroFeature(16.5f, Icons.Filled.Send, "WHATSAPP"),
+    IntroFeature(17.7f, Icons.Filled.Alarm, "अलार्म")
 )
+
+// Feature का नाम भी उसी समय caption में आएगा जब NEVIA उसे बोलेगी
+private val allCaptions: List<IntroCaption> =
+    voiceCaptions + features.map { IntroCaption(it.start, it.start + 1.0f, it.label) }
 
 @Composable
 fun IntroScreen(onFinish: () -> Unit) {
     val context = LocalContext.current
-    var page by remember { mutableIntStateOf(0) }
-    var replayTick by remember { mutableIntStateOf(0) }
     var muted by remember { mutableStateOf(false) }
+    var replayTick by remember { mutableIntStateOf(0) }
+    var posSec by remember { mutableFloatStateOf(0f) }
+    var finished by remember { mutableStateOf(false) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
-    val lastIndex = introPages.size - 1
-    val current = introPages[page]
 
-    // जिस page की audio है, वह खुलते ही या Replay पर बजेगी
-    LaunchedEffect(page, replayTick) {
-        player?.release()
-        player = null
-        val audioRes = current.audio
-        if (audioRes != null) {
+    // Audio शुरू करना (पहली बार और Replay पर)
+    DisposableEffect(replayTick) {
+        finished = false
+        val mp: MediaPlayer? = MediaPlayer.create(context, R.raw.intro_1)
+        player = mp
+        if (mp == null) {
+            finished = true
+        } else {
             val v = if (muted) 0f else 1f
-            player = MediaPlayer.create(context, audioRes)?.apply {
-                setVolume(v, v)
-                start()
-            }
+            mp.setVolume(v, v)
+            mp.setOnCompletionListener { finished = true }
+            mp.start()
+        }
+        onDispose {
+            mp?.release()
+            if (player === mp) player = null
         }
     }
 
-    // Mute बदलने पर चल रही audio की आवाज़ भी बदलेगी
-    LaunchedEffect(muted) {
-        val v = if (muted) 0f else 1f
-        player?.setVolume(v, v)
-    }
-
-    // Screen बंद होने पर audio रोक दें
-    DisposableEffect(Unit) {
-        onDispose {
-            player?.release()
-            player = null
+    // हर frame पर audio की असली position पढ़ना, ताकि animation और caption audio के साथ sync रहें
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameNanos { }
+            val mp = player
+            if (mp != null && !finished) {
+                val pos = mp.currentPosition / 1000f
+                posSec = pos
+                if (pos >= STOP_SEC) {
+                    mp.pause()
+                    finished = true
+                }
+            }
         }
     }
 
@@ -144,7 +156,7 @@ fun IntroScreen(onFinish: () -> Unit) {
     val spin by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(12000, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing)),
         label = "spin"
     )
     val pulse by infinite.animateFloat(
@@ -154,126 +166,199 @@ fun IntroScreen(onFinish: () -> Unit) {
         label = "pulse"
     )
 
+    // AI Core कितना जागा है (0 से 1)
+    val wake = (posSec / 1.8f).coerceIn(0f, 1f)
+    // "सब संभाल लूँगी" के समय हल्की चमक
+    val flash = (1f - abs(posSec - 20.1f) / 1.5f).coerceIn(0f, 1f)
+    // सभी features आने के बाद ring दिखे
+    val ringAlpha = ((posSec - 18.5f) / 0.5f).coerceIn(0f, 1f)
+
+    // अभी चल रहा caption
+    val active = allCaptions.lastOrNull { posSec >= it.start && posSec <= it.end + 0.3f }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(PinkLight, Color.White)))
+            .background(BgBlack)
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
+        // ऊपर: mute और Skip
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            IconButton(onClick = { muted = !muted }) {
+            IconButton(onClick = {
+                muted = !muted
+                val v = if (muted) 0f else 1f
+                player?.setVolume(v, v)
+            }) {
                 Icon(
                     imageVector = if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                    contentDescription = if (muted) "आवाज़ चालू करें" else "आवाज़ बंद करें",
-                    tint = PinkDeep
+                    contentDescription = if (muted) "Sound on" else "Sound off",
+                    tint = Color.White
                 )
             }
             TextButton(onClick = onFinish) {
-                Text("Skip", color = PinkDeep)
+                Text("SKIP", color = NeonBlue, fontWeight = FontWeight.Bold)
             }
         }
 
-        Box(modifier = Modifier.size(260.dp), contentAlignment = Alignment.Center) {
+        // बीच में AI Core, ring और features
+        Box(modifier = Modifier.size(300.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val c = center
                 val r = size.minDimension / 2f
-                val orbRadius = r * 0.5f * pulse
+                val orbitPx = ORBIT_DP.dp.toPx()
+
+                // बाहरी neon glow
+                val outerR = r * (0.45f + 0.1f * pulse) * (0.3f + 0.7f * wake) * (1f + 0.2f * flash)
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(PinkMid, PinkDeep.copy(alpha = 0.6f), Color.Transparent),
+                        colors = listOf(
+                            NeonPurple.copy(alpha = 0.7f * wake),
+                            NeonBlue.copy(alpha = 0.25f * wake),
+                            Color.Transparent
+                        ),
                         center = c,
-                        radius = orbRadius
+                        radius = outerR * 1.6f
                     ),
-                    radius = orbRadius,
+                    radius = outerR * 1.6f,
                     center = c
                 )
+
+                // AI Core का गोला
+                val coreR = r * 0.3f * pulse * (0.3f + 0.7f * wake) * (1f + 0.15f * flash)
                 drawCircle(
-                    color = PinkMid.copy(alpha = 0.5f),
-                    radius = r * 0.85f,
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.9f * wake),
+                            NeonPurple.copy(alpha = 0.8f * wake),
+                            Color.Transparent
+                        ),
+                        center = c,
+                        radius = coreR
+                    ),
+                    radius = coreR,
+                    center = c
+                )
+
+                // अंदर की energy ring
+                drawCircle(
+                    color = NeonBlue.copy(alpha = 0.5f * wake),
+                    radius = r * 0.5f,
                     center = c,
-                    style = Stroke(width = 3.dp.toPx())
+                    style = Stroke(width = 2.dp.toPx())
                 )
-                val angle = Math.toRadians(spin.toDouble())
-                val dotCenter = Offset(
-                    c.x + (r * 0.85f * cos(angle)).toFloat(),
-                    c.y + (r * 0.85f * sin(angle)).toFloat()
-                )
-                drawCircle(color = PinkDeep, radius = 7.dp.toPx(), center = dotCenter)
+
+                // घूमते digital particles
+                for (k in 0 until 12) {
+                    val a = Math.toRadians(spin.toDouble() + k * 30.0)
+                    val d = r * 0.7f + r * 0.05f * sin(Math.toRadians(spin.toDouble() * 2 + k * 40.0)).toFloat()
+                    drawCircle(
+                        color = SubtlePink.copy(alpha = 0.6f * wake),
+                        radius = 2.dp.toPx(),
+                        center = Offset(c.x + (d * cos(a)).toFloat(), c.y + (d * sin(a)).toFloat())
+                    )
+                }
+
+                // सभी features आने के बाद घूमता हुआ ring
+                if (ringAlpha > 0f) {
+                    for (k in 0..2) {
+                        drawArc(
+                            color = NeonPink(ringAlpha),
+                            startAngle = spin + k * 120f,
+                            sweepAngle = 70f,
+                            useCenter = false,
+                            topLeft = Offset(c.x - orbitPx, c.y - orbitPx),
+                            size = Size(orbitPx * 2, orbitPx * 2),
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
+                    }
+                }
             }
 
-            featureIcons.forEachIndexed { index, icon ->
-                val a = Math.toRadians(index * 60.0 - 90.0)
-                Box(
-                    modifier = Modifier
-                        .offset(
-                            x = (120.0 * cos(a)).toFloat().dp,
-                            y = (120.0 * sin(a)).toFloat().dp
-                        )
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(icon, contentDescription = null, tint = PinkDeep, modifier = Modifier.size(22.dp))
+            // Features: AI Core से बाहर निकलकर orbit पर पहुँचते हैं
+            features.forEachIndexed { i, f ->
+                val p = ((posSec - f.start) / ICON_FLY_SEC).coerceIn(0f, 1f)
+                if (p > 0f) {
+                    val a = Math.toRadians(i * 45.0 - 90.0)
+                    val d = ORBIT_DP * p
+                    val dx = (d * cos(a)).toFloat()
+                    val dy = (d * sin(a)).toFloat()
+
+                    Box(
+                        modifier = Modifier
+                            .offset(x = (dx - 20f).dp, y = (dy - 20f).dp)
+                            .size(40.dp)
+                            .alpha(p)
+                            .clip(CircleShape)
+                            .background(NeonPurple.copy(alpha = 0.35f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(f.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    }
+
+                    Text(
+                        text = f.label,
+                        modifier = Modifier
+                            .offset(x = (dx - 40f).dp, y = (dy + 34f).dp)
+                            .width(80.dp)
+                            .alpha(p),
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = current.title,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextDark,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = current.text,
-                fontSize = 16.sp,
-                color = TextDark,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                introPages.indices.forEach { i ->
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (i == page) PinkDeep else PinkMid.copy(alpha = 0.3f))
-                    )
+        // नीचे caption: धीरे-धीरे आना और बोलना खत्म होने पर साफ़ तरीके से गायब होना
+        Box(modifier = Modifier.fillMaxWidth().height(90.dp), contentAlignment = Alignment.Center) {
+            if (active != null) {
+                val prog = ((posSec - active.start) / (active.end - active.start)).coerceIn(0f, 1f)
+                val count = (prog * active.text.length).toInt()
+                val fade = if (posSec > active.end) {
+                    (1f - (posSec - active.end) / 0.3f).coerceIn(0f, 1f)
+                } else {
+                    1f
                 }
+                Text(
+                    text = active.text.take(count),
+                    modifier = Modifier.alpha(fade),
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center
+                )
             }
-            Spacer(modifier = Modifier.height(20.dp))
+        }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                IconButton(onClick = {
-                    page = 0
-                    replayTick++
-                }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "फिर से सुनें", tint = PinkDeep)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { if (page > 0) page-- }, enabled = page > 0) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "पीछे", tint = PinkDeep)
-                    }
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Button(
-                        onClick = { if (page < lastIndex) page++ else onFinish() },
-                        colors = ButtonDefaults.buttonColors(containerColor = PinkDeep)
-                    ) {
-                        Text(if (page == lastIndex) "शुरू करें" else "Next")
-                        if (page < lastIndex) {
-                            Spacer(modifier = Modifier.size(6.dp))
-                            Icon(Icons.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
-                    }
+        // नीचे: Replay और NEXT
+        Row(
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = {
+                posSec = 0f
+                replayTick++
+            }) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Replay", tint = Color.White)
+            }
+            if (finished) {
+                Button(
+                    onClick = onFinish,
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonPurple)
+                ) {
+                    Text("NEXT", color = Color.White, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Icon(Icons.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
                 }
             }
         }
     }
 }
+
+// Ring का रंग (alpha के साथ)
+private fun NeonPink(alpha: Float): Color = Color(0xFFD63BF0).copy(alpha = 0.75f * alpha)
