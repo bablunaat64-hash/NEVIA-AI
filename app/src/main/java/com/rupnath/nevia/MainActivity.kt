@@ -49,10 +49,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Intro और permissions एक बार दिखाने के flag
+// Intro, permissions और welcome एक बार दिखाने के flag
 private const val ONBOARD_PREFS = "nevia_onboarding"
 private const val ONBOARD_DONE = "intro_done"
 private const val PERMS_DONE = "permissions_done"
+private const val WELCOME_DONE = "welcome_done"
 
 private fun onboardPrefs(context: Context) =
     context.getSharedPreferences(ONBOARD_PREFS, Context.MODE_PRIVATE)
@@ -72,9 +73,12 @@ fun NeviaApp() {
     var showPermission by remember {
         mutableStateOf(!onboardPrefs(context).getBoolean(PERMS_DONE, false))
     }
+    var showWelcome by remember {
+        mutableStateOf(!onboardPrefs(context).getBoolean(WELCOME_DONE, false))
+    }
 
     // काली screen पर ऊपर के icons सफ़ेद, Home पर गहरे
-    val darkScreen = showIntro || showKey || showPermission
+    val darkScreen = showIntro || showKey || showPermission || showWelcome
     LaunchedEffect(darkScreen) {
         val style = if (darkScreen) SystemBarStyle.dark(0)
         else SystemBarStyle.light(0, 0)
@@ -95,6 +99,11 @@ fun NeviaApp() {
         PermissionScreen(onDone = {
             onboardPrefs(context).edit().putBoolean(PERMS_DONE, true).apply()
             showPermission = false
+        })
+    } else if (showWelcome) {
+        WelcomeScreen(onDone = {
+            onboardPrefs(context).edit().putBoolean(WELCOME_DONE, true).apply()
+            showWelcome = false
         })
     } else {
         HomeScreen(onKey = { showKey = true })
