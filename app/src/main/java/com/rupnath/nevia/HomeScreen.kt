@@ -31,7 +31,14 @@ fun HomeScreen(onKey: () -> Unit) {
     // हर नए काम का नया number, ताकि पुराना जवाब बाद में न बोले
     var turn by remember { mutableStateOf(0) }
     var showFiles by remember { mutableStateOf(false) }
-    val open: (String) -> Unit = { if (it == "Files") showFiles = true else soon(it) }
+    var showCreate by remember { mutableStateOf(false) }
+    val open: (String) -> Unit = {
+        when (it) {
+            "Files" -> showFiles = true
+            "Create" -> showCreate = true
+            else -> soon(it)
+        }
+    }
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     val live = remember {
@@ -139,9 +146,13 @@ fun HomeScreen(onKey: () -> Unit) {
     val view = LocalView.current
     SideEffect { view.keepScreenOn = liveOn }
 
-    // Files खुलने पर Home हटता है, तो mic अपने आप बंद हो जाता है
+    // दूसरी screen खुलने पर Home हटता है, तो mic अपने आप बंद हो जाता है
     if (showFiles) {
         FilesScreen(onBack = { showFiles = false })
+        return
+    }
+    if (showCreate) {
+        CreateScreen(onBack = { showCreate = false })
         return
     }
 
