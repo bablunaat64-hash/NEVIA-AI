@@ -1,5 +1,7 @@
 package com.rupnath.nevia
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
@@ -29,8 +31,48 @@ object NeviaBrain {
         " You cannot access the internet. For current information, say so and tell the user " +
             "to add a free Tavily search key."
 
+    // phone में आख़िरी 40 message रहते हैं
+    private const val KEEP = 40
+
     private val main = Handler(Looper.getMainLooper())
     private val history = mutableListOf<Pair<String, String>>()
+    private var store: SharedPreferences? = null
+    private var generation = 0
+
+    // app खुलने पर पुरानी बातें वापस लाता है
+    fun load(context: Context) {
+        if (store != null) return
+        val prefs = context.applicationContext
+            .getSharedPreferences("nevia_chat", Context.MODE_PRIVATE)
+        store = prefs
+        try {
+            val saved = JSONArray(prefs.getString("history", null) ?: "[]")
+            for (i in 0 until saved.length()) {
+                val item = saved.getJSONObject(i)
+                history.add(item.getString("role") to item.getString("text"))
+            }
+        } catch (e: JSONException) {
+            history.clear()
+        }
+    }
+
+    fun forget() {
+        generation++
+        history.clear()
+        store?.edit()?.remove("history")?.apply()
+    }
+
+    private fun remember(question: String, reply: String) {
+        history.add("user" to question)
+        history.add("model" to reply)
+        while (history.size > KEEP) history.removeAt(0)
+
+        val saved = JSONArray()
+        history.forEach {
+            saved.put(JSONObject().put("role", it.first).put("text", it.second))
+        }
+        store?.edit()?.putString("history", saved.toString())?.apply()
+    }
 
     fun ask(
         apiKey: String,
@@ -40,6 +82,7 @@ object NeviaBrain {
         searchKey: String? = null
     ) {
         val past = history.takeLast(10)
+        val started = generation
 
         Thread {
             try {
@@ -59,8 +102,7 @@ object NeviaBrain {
                 }
 
                 main.post {
-                    history.add("user" to question)
-                    history.add("model" to reply)
+                    if (started == generation) remember(question, reply)
                     onReply(reply + sources)
                 }
             } catch (e: IOException) {
