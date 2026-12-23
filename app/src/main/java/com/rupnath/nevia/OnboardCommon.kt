@@ -25,11 +25,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlin.math.cos
 import kotlin.math.sin
 
-val OnboardLavender = Color(0xFFC4B5FD)
-val OnboardPurple = Color(0xFF9B3DFF)
-val OnboardBlue = Color(0xFF3DA5FF)
+// नाम पुराना है, पर अब यह गहरे नीले text का रंग है
+val OnboardLavender = Color(0xFF1A1064)
+val OnboardPurple = Color(0xFF5B1FE0)
+val OnboardBlue = Color(0xFF2F6BFF)
 val OnboardPink = Color(0xFFE040FB)
-private val OnboardCyan = Color(0xFF42D9FF)
+private val OnboardCyan = Color(0xFF22D3FF)
+private val OnboardCore = Color(0xFF12064A)
 
 class OnboardVoice {
     var progress by mutableFloatStateOf(0f)
@@ -110,7 +112,7 @@ fun OnboardOrb(
             // पीछे की चमक
             drawCircle(
                 brush = Brush.radialGradient(
-                    listOf(OnboardPurple.copy(0.55f * power), OnboardBlue.copy(0.22f * power), Color.Transparent),
+                    listOf(OnboardPink.copy(0.28f * power), OnboardPurple.copy(0.14f * power), Color.Transparent),
                     center, r * 1.15f
                 ),
                 radius = r * 1.15f, center = center
@@ -125,14 +127,14 @@ fun OnboardOrb(
                     ),
                     start = Offset(x, 0f), end = Offset(x, size.height),
                     strokeWidth = if (k == 0) 3.dp.toPx() else 1.dp.toPx(),
-                    alpha = power * if (k == 0) 1f else 0.45f
+                    alpha = power * if (k == 0) 0.7f else 0.3f
                 )
             }
 
             // नीचे चमकता platform
             drawOval(
                 brush = Brush.radialGradient(
-                    listOf(OnboardCyan.copy(0.8f * power), OnboardPurple.copy(0.3f * power), Color.Transparent),
+                    listOf(OnboardCyan.copy(0.6f * power), OnboardPurple.copy(0.2f * power), Color.Transparent),
                     Offset(cx, py), r * 0.6f
                 ),
                 topLeft = Offset(cx - r * 0.6f, py - r * 0.14f),
@@ -143,7 +145,7 @@ fun OnboardOrb(
                 val color = if (k % 2 == 0) OnboardPurple else OnboardBlue
                 val topLeft = Offset(cx - w, py - w * 0.16f)
                 val oval = Size(w * 2, w * 0.32f)
-                drawOval(color, topLeft, oval, alpha = power * 0.2f, style = Stroke(7.dp.toPx()))
+                drawOval(color, topLeft, oval, alpha = power * 0.15f, style = Stroke(7.dp.toPx()))
                 drawOval(color, topLeft, oval, alpha = power * (1f - k * 0.12f), style = Stroke(1.5.dp.toPx()))
             }
 
@@ -164,10 +166,10 @@ fun OnboardOrb(
             }
 
             // बीच का core
-            drawCircle(Color.Black, ringR, center)
+            drawCircle(OnboardCore, ringR, center)
             drawCircle(
                 brush = Brush.radialGradient(
-                    listOf(Color.Transparent, Color.Transparent, OnboardPurple.copy(0.55f * power)),
+                    listOf(Color.Transparent, Color.Transparent, OnboardPurple.copy(0.8f * power)),
                     center, ringR
                 ),
                 radius = ringR, center = center
@@ -230,7 +232,7 @@ fun OnboardOrb(
         }
         if (showName && !check) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val style = TextStyle(shadow = Shadow(OnboardPurple, Offset.Zero, 24f))
+                val style = TextStyle(shadow = Shadow(OnboardPink, Offset.Zero, 24f))
                 val white = Color.White.copy(alpha = power)
                 Text("NEVIA", color = white, fontSize = nameSize.sp, fontWeight = FontWeight.Bold, style = style)
                 Text("AI", color = white, fontSize = (nameSize * 0.6f).sp, fontWeight = FontWeight.Bold, style = style)
@@ -249,7 +251,6 @@ fun OnboardCaption(text: String, progress: Float) {
         textAlign = TextAlign.Center,
         fontSize = 19.sp,
         lineHeight = 26.sp,
-        fontWeight = FontWeight.SemiBold,
-        style = TextStyle(shadow = Shadow(OnboardPurple, Offset.Zero, 14f))
+        fontWeight = FontWeight.SemiBold
     )
 }
