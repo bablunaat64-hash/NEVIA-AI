@@ -223,6 +223,6 @@ fun HomeScreen(onKey: () -> Unit) {
             ChatBar(input, { input = it }, { soon("Attach") }, { send() })
             Spacer(Modifier.height(8.dp))
         }
-        if (!typing) NeviaNavBar(onMic = { tapMic() }, onSoon = open)
+        if (!typing) NeviaNavBar(onMic = { tapMic() }, liveOn = liveOn, onSoon = open)
     }
 }
