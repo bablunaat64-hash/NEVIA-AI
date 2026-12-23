@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -41,6 +42,7 @@ fun CreateScreen(onBack: () -> Unit) {
     var input by remember { mutableStateOf("") }
     var image by remember { mutableStateOf<Uri?>(null) }
     var opened by remember { mutableStateOf<String?>(null) }
+    var preview by remember { mutableStateOf(false) }
     val files = remember(CreateState.version) { NeviaCoder.files() }
 
     fun toast(message: String) =
@@ -105,6 +107,11 @@ fun CreateScreen(onBack: () -> Unit) {
         toast("$saved file Files में save हुई")
     }
 
+    if (preview) {
+        PreviewScreen(files, onBack = { preview = false })
+        return
+    }
+
     BackHandler { if (opened != null) opened = null else onBack() }
 
     Column(
@@ -121,6 +128,8 @@ fun CreateScreen(onBack: () -> Unit) {
                 maxLines = 1,
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
             )
+            RoundButton(Icons.Rounded.PlayArrow, "Preview") { preview = true }
+            Spacer(Modifier.width(8.dp))
             RoundButton(Icons.Rounded.Save, "Save") { saveAll() }
             Spacer(Modifier.width(8.dp))
             RoundButton(Icons.Rounded.Add, "नया project") {
