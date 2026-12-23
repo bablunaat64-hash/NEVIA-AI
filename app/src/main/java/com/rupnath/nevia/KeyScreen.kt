@@ -8,10 +8,10 @@ import android.os.Looper
 import android.widget.Toast
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,6 +46,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -54,6 +56,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.animateFloatAsState as animateFloatAsStateAlias
 import kotlinx.coroutines.delay
 import java.net.HttpURLConnection
 import java.net.URL
@@ -63,19 +66,20 @@ private const val CHECK_URL = "https://generativelanguage.googleapis.com/v1beta/
 private const val MIN_KEY_LENGTH = 20
 private const val CHECK_DELAY_MS = 1000L
 
-// intro_1 में "अब मैं सोच सकती हूँ" इसी समय (ms) से शुरू होता है (अनुमान, फ़ोन में जाँचना होगा)
+// intro_1 में "अब मैं सोच सकती हूँ" इसी समय (ms) से शुरू होता है (अनुमान)
 private const val ACTIVATE_FROM_MS = 26400
 private const val ACTIVATION_TEXT = "अब मैं सोच सकती हूँ!"
 
-// API से बोले जाने वाले दो पेज
-private const val STEP2_VOICE = "अब आपका फ़ोन आपकी आवाज़ से कंट्रोल होगा।"
-private const val STEP3_VOICE = "Welcome to Future, Boss"
-private const val STEP3_CAPTION = "WELCOME TO FUTURE, BOSS"
+// API से बोली जाने वाली दो लाइनें: बोली जाने वाली लाइन और उसका caption
+private const val LINE2_VOICE = "अब आपका फ़ोन आपकी आवाज़ से कंट्रोल होगा।"
+private const val LINE2_CAPTION = "अब आपका फ़ोन आपकी आवाज़ से कंट्रोल होगा।"
+private const val LINE3_VOICE = "वेलकम टू फ्यूचर, बॉस।"
+private const val LINE3_CAPTION = "Welcome to Future, Boss"
 
 private val KeyBlack = Color(0xFF000000)
 private val KeyPurple = Color(0xFF9B3DFF)
 private val KeyBlue = Color(0xFF3DA5FF)
-private val KeyPink = Color(0xFFFF5FD2)
+private val KeyRing = Color(0xFFE040FB)
 private val KeyInput = Color(0xFF120D1A)
 
 @Composable
@@ -84,26 +88,22 @@ fun KeyScreen(onDone: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var apiKey by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
-    var checking by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf(false) }
     var caption by remember { mutableStateOf("") }
-    // 0 = key डालना / activation, 1 = "आपका फ़ोन" पेज, 2 = "Welcome" पेज
-    var step by remember { mutableStateOf(0) }
-    var voiceStarted by remember { mutableStateOf(false) }
-    var voiceDone by remember { mutableStateOf(false) }
+    // 0 = activation, 1 = "कंट्रोल" पेज, 2 = "Welcome" पेज
+    var step by remember { mutableIntStateOf(0) }
 
-    val activate by animateFloatAsState(
+    val level by animateFloatAsState(
         targetValue = if (success) 1f else 0f,
         animationSpec = tween(1400),
-        label = "activate"
+        label = "level"
     )
-    val glowTarget = when (step) {
-        1 -> 1.12f
-        2 -> 1.25f
-        else -> 1f
-    }
     val glow by animateFloatAsState(
-        targetValue = glowTarget,
+        targetValue = when (step) {
+            1 -> 1.15f
+            2 -> 1.3f
+            else -> 1f
+        },
         animationSpec = tween(900),
         label = "glow"
     )
@@ -117,26 +117,23 @@ fun KeyScreen(onDone: () -> Unit) {
     val spin by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(6000, easing = LinearEasing)),
         label = "spin"
     )
 
-    // Key की असली जाँच (पहले जैसी)
+    // Key की असली जाँच
     LaunchedEffect(apiKey) {
         val key = apiKey.trim()
         success = false
-        checking = false
         message = ""
         if (key.length < MIN_KEY_LENGTH) return@LaunchedEffect
 
         delay(CHECK_DELAY_MS)
         if (key != apiKey.trim()) return@LaunchedEffect
 
-        checking = true
         message = "जाँच हो रही है..."
         checkKey(key) { code ->
             if (key != apiKey.trim()) return@checkKey
-            checking = false
             if (code == 200) {
                 NeviaKey.save(context, key)
                 message = ""
@@ -151,7 +148,7 @@ fun KeyScreen(onDone: () -> Unit) {
         }
     }
 
-    // Step 0: key सफल होने पर audio file से "अब मैं सोच सकती हूँ!" और activation
+    // Step 0: audio file से "अब मैं सोच सकती हूँ!" और activation
     LaunchedEffect(success) {
         if (!success) return@LaunchedEffect
         val mp = MediaPlayer.create(context, R.raw.intro_1)
@@ -163,16 +160,16 @@ fun KeyScreen(onDone: () -> Unit) {
             caption = ""
             for (i in 1..ACTIVATION_TEXT.length) {
                 caption = ACTIVATION_TEXT.take(i)
-                delay(70L)
+                delay(60L)
             }
-            delay(300L)
+            delay(800L)
             step = 1
         } finally {
             mp?.release()
         }
     }
 
-    // Step 1 और 2: API की आवाज़ के साथ caption, फिर अगला पेज या Home
+    // Step 1 और 2: API की आवाज़ के साथ caption, बोलना खत्म होने पर विराम, फिर अगला
     LaunchedEffect(step) {
         if (step == 0) return@LaunchedEffect
         val key = NeviaKey.load(context)
@@ -180,42 +177,43 @@ fun KeyScreen(onDone: () -> Unit) {
             onDone()
             return@LaunchedEffect
         }
-        val voiceLine = if (step == 1) STEP2_VOICE else STEP3_VOICE
-        val captionText = if (step == 1) STEP2_VOICE else STEP3_CAPTION
+        val voice = if (step == 1) LINE2_VOICE else LINE3_VOICE
+        val text = if (step == 1) LINE2_CAPTION else LINE3_CAPTION
 
-        voiceStarted = false
-        voiceDone = false
+        var started = false
+        var voiceFinished = false
         caption = ""
         NeviaVoice.speak(
             context,
             key,
-            voiceLine,
-            onStart = { voiceStarted = true },
-            onDone = { voiceDone = true },
-            onError = { voiceDone = true }
+            voice,
+            onStart = { started = true },
+            onDone = { voiceFinished = true },
+            onError = { voiceFinished = true }
         )
 
-        // आवाज़ शुरू होने तक इंतज़ार (ज़्यादा से ज़्यादा 8 सेकंड)
+        // आवाज़ शुरू होने तक इंतज़ार (ज़्यादा से ज़्यादा 10 सेकंड)
         var waited = 0
-        while (!voiceStarted && !voiceDone && waited < 8000) {
+        while (!started && !voiceFinished && waited < 10000) {
             delay(50L)
             waited += 50
         }
 
-        // Caption धीरे-धीरे आएगा
-        for (i in 1..captionText.length) {
-            caption = captionText.take(i)
-            delay(60L)
+        // Caption आवाज़ के साथ धीरे-धीरे
+        for (i in 1..text.length) {
+            caption = text.take(i)
+            delay(45L)
         }
 
-        // आवाज़ खत्म होने का इंतज़ार (ज़्यादा से ज़्यादा 15 सेकंड)
-        var finishedWait = 0
-        while (!voiceDone && finishedWait < 15000) {
+        // आवाज़ पूरी होने तक इंतज़ार (ज़्यादा से ज़्यादा 20 सेकंड)
+        var after = 0
+        while (!voiceFinished && after < 20000) {
             delay(100L)
-            finishedWait += 100
+            after += 100
         }
-        delay(700L)
 
+        // बोलना खत्म होने के बाद विराम, फिर अगला animation
+        delay(1500L)
         if (step == 1) step = 2 else onDone()
     }
 
@@ -231,45 +229,44 @@ fun KeyScreen(onDone: () -> Unit) {
         verticalArrangement = Arrangement.Top
     ) {
         // AI Core
-        Box(modifier = Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val c = center
                 val r = size.minDimension / 2f
-                val level = activate
-                val core = r * 0.32f * pulse * (0.35f + 0.65f * level) * glow
+                val core = r * 0.3f * pulse * (0.35f + 0.65f * level) * glow
 
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.9f * (0.4f + 0.6f * level)),
-                            KeyPurple.copy(alpha = 0.8f),
+                            Color.White.copy(alpha = 0.95f * (0.4f + 0.6f * level)),
+                            KeyPurple.copy(alpha = 0.9f),
                             Color.Transparent
                         ),
                         center = c,
-                        radius = core * 1.8f
+                        radius = core * 2f
                     ),
-                    radius = core * 1.8f,
+                    radius = core * 2f,
                     center = c
                 )
                 drawCircle(
-                    color = KeyBlue.copy(alpha = 0.5f),
+                    color = KeyBlue.copy(alpha = 0.6f),
                     radius = r * 0.5f,
                     center = c,
                     style = Stroke(width = 2.dp.toPx())
                 )
 
-                // Activation के बाद घूमती तीन arcs
+                // Activation के बाद घूमती तीन मोटी arcs
                 if (level > 0f) {
-                    val orbit = r * 0.7f
+                    val ringR = r * 0.82f
                     for (k in 0..2) {
                         drawArc(
-                            color = KeyPink.copy(alpha = 0.75f * level),
+                            color = KeyRing.copy(alpha = level),
                             startAngle = spin + k * 120f,
-                            sweepAngle = 70f,
+                            sweepAngle = 80f,
                             useCenter = false,
-                            topLeft = Offset(c.x - orbit, c.y - orbit),
-                            size = Size(orbit * 2, orbit * 2),
-                            style = Stroke(width = 1.5.dp.toPx())
+                            topLeft = Offset(c.x - ringR, c.y - ringR),
+                            size = Size(ringR * 2, ringR * 2),
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
                         )
                     }
                 }
@@ -324,15 +321,15 @@ fun KeyScreen(onDone: () -> Unit) {
             Spacer(Modifier.height(14.dp))
             Text(
                 message,
-                color = KeyPink,
+                color = KeyRing,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
         } else {
-            // Caption: हर पेज का वाक्य बोलने के साथ धीरे-धीरे आएगा
+            // Caption: बोले जा रहे वाक्य के साथ धीरे-धीरे
             Spacer(Modifier.height(24.dp))
-            Box(modifier = Modifier.fillMaxWidth().height(90.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
                 Text(
                     caption,
                     color = Color.White,
