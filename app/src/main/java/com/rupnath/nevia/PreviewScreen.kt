@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,8 +32,14 @@ private val types = mapOf(
 @Composable
 fun PreviewScreen(files: Map<String, String>, onBack: () -> Unit) {
     var web by remember { mutableStateOf<WebView?>(null) }
+    var guide by remember { mutableStateOf(false) }
     val start = if ("index.html" in files) "index.html"
     else files.keys.firstOrNull { it.endsWith(".html") }
+
+    if (guide) {
+        GuideScreen(files, onBack = { guide = false })
+        return
+    }
 
     fun back() {
         val view = web
@@ -51,6 +58,8 @@ fun PreviewScreen(files: Map<String, String>, onBack: () -> Unit) {
                 color = Plum, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
             )
+            RoundButton(Icons.Rounded.RocketLaunch, "Launch Guide") { guide = true }
+            Spacer(Modifier.width(8.dp))
             RoundButton(Icons.Rounded.Refresh, "Reload") { web?.reload() }
         }
         Spacer(Modifier.height(8.dp))
