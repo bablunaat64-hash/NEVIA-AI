@@ -21,7 +21,17 @@ object NeviaActions {
         val words = text.split(Regex("[\\s,.!?।]+")).filter { it.isNotEmpty() }
         fun has(vararg list: String) = list.any { clean(it) in words }
 
-        if (has("kaise", "कैसे", "how")) return null
+        // "कैसे" और "क्यों" वाले सवाल command नहीं हैं
+        if (has("kaise", "कैसे", "how", "kyon", "kyun", "kyu", "क्यों", "क्यूँ", "क्यूं", "why")) {
+            return null
+        }
+        // battery की सलाह माँगी हो तो Gemini जवाब देगा
+        if (has("battery", "बैटरी") &&
+            has("bachaye", "bachane", "बचाएँ", "बचाएं", "बचाने", "tips", "tarike", "तरीके",
+                "jaldi", "जल्दी", "save", "drain")
+        ) {
+            return null
+        }
 
         return try {
             val off = has("off", "band", "बंद", "ऑफ", "bujhao", "बुझाओ", "bujha", "बुझा")
