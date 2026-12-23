@@ -74,7 +74,7 @@ import kotlin.math.sin
 private val BgBlack = Color(0xFF000000)
 private val NeonPurple = Color(0xFF9B3DFF)
 private val NeonBlue = Color(0xFF3DA5FF)
-private val NeonPink = Color(0xFFE040FB)
+private val IntroPink = Color(0xFFE040FB)
 private val IconPurple = Color(0xFF5A1FE0)
 
 // Audio इसी समय (सेकंड) पर रुकेगी। आगे का हिस्सा Key screen में चलता है।
@@ -266,7 +266,7 @@ fun IntroScreen(onFinish: () -> Unit) {
                     val a = Math.toRadians(spin.toDouble() + k * 30.0)
                     val d = r * 0.7f + r * 0.05f * sin(Math.toRadians(spin.toDouble() * 2 + k * 40.0)).toFloat()
                     drawCircle(
-                        color = NeonPink.copy(alpha = 0.7f * wake),
+                        color = IntroPink.copy(alpha = 0.7f * wake),
                         radius = 2.dp.toPx(),
                         center = Offset(c.x + (d * cos(a)).toFloat(), c.y + (d * sin(a)).toFloat())
                     )
@@ -277,7 +277,7 @@ fun IntroScreen(onFinish: () -> Unit) {
                     val ringR = orbitPx + 26.dp.toPx()
                     for (k in 0..2) {
                         drawArc(
-                            color = NeonPink.copy(alpha = ringAlpha),
+                            color = IntroPink.copy(alpha = ringAlpha),
                             startAngle = spin + k * 120f,
                             sweepAngle = 80f,
                             useCenter = false,
