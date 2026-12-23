@@ -12,24 +12,23 @@ import javax.crypto.spec.GCMParameterSpec
 
 object NeviaKey {
     private const val PREFS = "nevia_secure"
-    private const val DATA = "gemini_data"
-    private const val IV = "gemini_iv"
     private const val ALIAS = "nevia_gemini"
     private const val MODE = "AES/GCM/NoPadding"
 
-    fun save(context: Context, apiKey: String) {
+    // name: "gemini" या "tavily"
+    fun save(context: Context, apiKey: String, name: String = "gemini") {
         val cipher = Cipher.getInstance(MODE)
         cipher.init(Cipher.ENCRYPT_MODE, secret())
         val locked = cipher.doFinal(apiKey.trim().toByteArray())
         prefs(context).edit()
-            .putString(DATA, Base64.encodeToString(locked, Base64.NO_WRAP))
-            .putString(IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("${name}_data", Base64.encodeToString(locked, Base64.NO_WRAP))
+            .putString("${name}_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .apply()
     }
 
-    fun load(context: Context): String? {
-        val data = prefs(context).getString(DATA, null) ?: return null
-        val iv = prefs(context).getString(IV, null) ?: return null
+    fun load(context: Context, name: String = "gemini"): String? {
+        val data = prefs(context).getString("${name}_data", null) ?: return null
+        val iv = prefs(context).getString("${name}_iv", null) ?: return null
         return try {
             val cipher = Cipher.getInstance(MODE)
             cipher.init(
