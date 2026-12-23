@@ -246,125 +246,126 @@ fun PermissionScreen(onDone: () -> Unit) {
     // हर page ऊपर से शुरू हो
     val scroll = key(page) { rememberScrollState() }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .systemBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(Modifier.fillMaxWidth()) {
-            PermMute(muted) { muted = !muted }
-        }
-
+    OnboardBackground {
         Column(
             modifier = Modifier
-                .weight(1f)
-                .verticalScroll(scroll),
+                .fillMaxSize()
+                .systemBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            OnboardOrb(
-                modifier = Modifier.fillMaxWidth().height(150.dp),
-                power = 1f,
-                nameSize = 14
-            )
-            Spacer(Modifier.height(8.dp))
-            OnboardCaption(
-                if (page == 0) BASIC_TEXT else ADVANCED_TEXT,
-                voice?.progress ?: 1f
-            )
-            Spacer(Modifier.height(12.dp))
+            Box(Modifier.fillMaxWidth()) {
+                PermMute(muted) { muted = !muted }
+            }
 
-            if (page == 0) {
-                basics.forEachIndexed { i, item ->
-                    val ok = states.getOrElse(i) { false }
-                    val status = when {
-                        ok -> "On"
-                        item.name in blocked -> "Settings में चालू करें"
-                        else -> "Allow"
-                    }
-                    PermRow(item.name, status, ok) {
-                        if (ok || step >= 0) return@PermRow
-                        if (item.name in blocked) {
-                            settingsLauncher.launch(appPage(context))
-                        } else {
-                            goNext = false
-                            step = 0
-                        }
-                    }
-                }
-            } else {
-                advancedList.forEachIndexed { i, name ->
-                    val ok = states.getOrElse(i) { false }
-                    PermRow(name, if (ok) "On" else "Allow", ok) {
-                        if (!ok && step < 0) {
-                            goNext = false
-                            step = 0
-                        }
-                    }
-                }
-                Text(
-                    "Restricted settings help",
-                    color = OnboardBlue,
-                    fontSize = 13.sp,
-                    modifier = Modifier
-                        .clickable { help = !help }
-                        .padding(8.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(scroll),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                OnboardOrb(
+                    modifier = Modifier.fillMaxWidth().height(150.dp),
+                    power = 1f,
+                    nameSize = 14
                 )
-                if (help) {
-                    Text(
-                        "यहाँ दबाएँ → App info खुलेगा → ऊपर ⋮ → Allow restricted settings",
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .clickable {
-                                if (step < 0) settingsLauncher.launch(appPage(context))
+                Spacer(Modifier.height(8.dp))
+                OnboardCaption(
+                    if (page == 0) BASIC_TEXT else ADVANCED_TEXT,
+                    voice?.progress ?: 1f
+                )
+                Spacer(Modifier.height(12.dp))
+
+                if (page == 0) {
+                    basics.forEachIndexed { i, item ->
+                        val ok = states.getOrElse(i) { false }
+                        val status = when {
+                            ok -> "On"
+                            item.name in blocked -> "Settings में चालू करें"
+                            else -> "Allow"
+                        }
+                        PermRow(item.name, status, ok) {
+                            if (ok || step >= 0) return@PermRow
+                            if (item.name in blocked) {
+                                settingsLauncher.launch(appPage(context))
+                            } else {
+                                goNext = false
+                                step = 0
                             }
+                        }
+                    }
+                } else {
+                    advancedList.forEachIndexed { i, name ->
+                        val ok = states.getOrElse(i) { false }
+                        PermRow(name, if (ok) "On" else "Allow", ok) {
+                            if (!ok && step < 0) {
+                                goNext = false
+                                step = 0
+                            }
+                        }
+                    }
+                    Text(
+                        "Restricted settings help",
+                        color = OnboardBlue,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clickable { help = !help }
                             .padding(8.dp)
                     )
+                    if (help) {
+                        Text(
+                            "यहाँ दबाएँ → App info खुलेगा → ऊपर ⋮ → Allow restricted settings",
+                            color = OnboardLavender,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .clickable {
+                                    if (step < 0) settingsLauncher.launch(appPage(context))
+                                }
+                                .padding(8.dp)
+                        )
+                    }
                 }
             }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier.size(48.dp).clickable { replay++ },
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("↺", color = Color.White, fontSize = 32.sp)
-            }
-            Spacer(Modifier.weight(1f))
-            if (page == 1) {
-                Text(
-                    "Skip",
-                    color = OnboardLavender,
-                    fontSize = 16.sp,
+                Box(
+                    modifier = Modifier.size(48.dp).clickable { replay++ },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("↺", color = OnboardLavender, fontSize = 32.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                if (page == 1) {
+                    Text(
+                        "Skip",
+                        color = OnboardLavender,
+                        fontSize = 16.sp,
+                        modifier = Modifier
+                            .clickable {
+                                step = -1
+                                onDone()
+                            }
+                            .padding(16.dp)
+                    )
+                }
+                Box(
                     modifier = Modifier
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Brush.horizontalGradient(listOf(OnboardPurple, OnboardBlue)))
                         .clickable {
-                            step = -1
-                            onDone()
+                            if (step < 0) {
+                                goNext = true
+                                step = 0
+                            }
                         }
-                        .padding(16.dp)
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Brush.horizontalGradient(listOf(OnboardPurple, OnboardBlue)))
-                    .clickable {
-                        if (step < 0) {
-                            goNext = true
-                            step = 0
-                        }
-                    }
-                    .padding(horizontal = 36.dp, vertical = 13.dp)
-            ) {
-                Text("Next", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        .padding(horizontal = 36.dp, vertical = 13.dp)
+                ) {
+                    Text("Next", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -388,14 +389,14 @@ private fun PermMute(muted: Boolean, onClick: () -> Unit) {
                 lineTo(w * 0.05f, h * 0.65f)
                 close()
             }
-            drawPath(speaker, Color.White)
+            drawPath(speaker, OnboardLavender)
             val line = 2.5.dp.toPx()
             if (muted) {
-                drawLine(Color.White, Offset(w * 0.65f, h * 0.35f), Offset(w * 0.95f, h * 0.65f), line, StrokeCap.Round)
-                drawLine(Color.White, Offset(w * 0.95f, h * 0.35f), Offset(w * 0.65f, h * 0.65f), line, StrokeCap.Round)
+                drawLine(OnboardLavender, Offset(w * 0.65f, h * 0.35f), Offset(w * 0.95f, h * 0.65f), line, StrokeCap.Round)
+                drawLine(OnboardLavender, Offset(w * 0.95f, h * 0.35f), Offset(w * 0.65f, h * 0.65f), line, StrokeCap.Round)
             } else {
                 drawArc(
-                    Color.White, -45f, 90f, false,
+                    OnboardLavender, -45f, 90f, false,
                     topLeft = Offset(w * 0.3f, h * 0.2f),
                     size = Size(w * 0.6f, h * 0.6f),
                     style = Stroke(line, cap = StrokeCap.Round)
@@ -416,7 +417,7 @@ private fun PermIcon(name: String, color: Color) {
         modifier = Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(color.copy(alpha = 0.18f)),
+            .background(color.copy(alpha = 0.15f)),
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.size(24.dp)) {
@@ -439,14 +440,14 @@ private fun PermRow(name: String, status: String, ok: Boolean, onClick: () -> Un
             Spacer(Modifier.width(14.dp))
             Text(
                 name,
-                color = Color.White,
+                color = OnboardLavender,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(8.dp))
-            Text(status, color = if (ok) OnboardBlue else OnboardPink, fontSize = 13.sp)
+            Text(status, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x22FFFFFF)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x335B1FE0)))
     }
 }
