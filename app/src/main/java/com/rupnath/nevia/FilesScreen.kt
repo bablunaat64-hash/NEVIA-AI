@@ -4,7 +4,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -45,6 +45,7 @@ fun FilesScreen(onBack: () -> Unit) {
     var files by remember { mutableStateOf(NeviaFiles.list(context)) }
     var opened by remember { mutableStateOf<File?>(null) }
     var deleting by remember { mutableStateOf<File?>(null) }
+    var exporting by remember { mutableStateOf<File?>(null) }
 
     fun toast(message: String) =
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -58,6 +59,29 @@ fun FilesScreen(onBack: () -> Unit) {
             }
             files = NeviaFiles.list(context)
             if (failed > 0) toast("$failed file upload नहीं हो पाई")
+        }
+    }
+
+    // चुनी हुई जगह (जैसे Downloads) पर file की copy
+    val exporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        val source = exporting
+        exporting = null
+        if (uri != null && source != null) {
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    try {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            source.inputStream().use { it.copyTo(out) }
+                            true
+                        } ?: false
+                    } catch (e: Exception) {
+                        false
+                    }
+                }
+                toast(if (saved) "फ़ोन में save हो गई" else "File save नहीं हुई")
+            }
         }
     }
 
@@ -111,6 +135,13 @@ fun FilesScreen(onBack: () -> Unit) {
                             )
                             Text(sizeText(item.length()), color = SoftText, fontSize = 12.sp)
                         }
+                        Icon(
+                            Icons.Rounded.Download, "Download", tint = DeepPink,
+                            modifier = Modifier.clickable {
+                                exporting = item
+                                exporter.launch(item.name)
+                            }.padding(8.dp)
+                        )
                         Icon(
                             Icons.Rounded.Delete, "हटाएँ", tint = DeepPink,
                             modifier = Modifier.clickable { deleting = item }
