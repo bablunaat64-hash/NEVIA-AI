@@ -45,6 +45,15 @@ fun CreateScreen(onBack: () -> Unit) {
     var preview by remember { mutableStateOf(false) }
     val files = remember(CreateState.version) { NeviaCoder.files() }
 
+    // पिछला project वापस लाना
+    LaunchedEffect(Unit) {
+        NeviaCoder.load(context)
+        if (CreateState.log.isEmpty()) {
+            NeviaCoder.history().forEach { CreateState.log.add("आप: $it") }
+        }
+        CreateState.version++
+    }
+
     fun toast(message: String) =
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 
