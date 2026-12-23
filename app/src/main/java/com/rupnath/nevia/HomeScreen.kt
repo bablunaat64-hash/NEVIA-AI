@@ -30,6 +30,8 @@ fun HomeScreen(onKey: () -> Unit) {
     var liveOn by remember { mutableStateOf(false) }
     // हर नए काम का नया number, ताकि पुराना जवाब बाद में न बोले
     var turn by remember { mutableStateOf(0) }
+    var showFiles by remember { mutableStateOf(false) }
+    val open: (String) -> Unit = { if (it == "Files") showFiles = true else soon(it) }
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     val live = remember {
@@ -134,6 +136,15 @@ fun HomeScreen(onKey: () -> Unit) {
         )
     }
 
+    val view = LocalView.current
+    SideEffect { view.keepScreenOn = liveOn }
+
+    // Files खुलने पर Home हटता है, तो mic अपने आप बंद हो जाता है
+    if (showFiles) {
+        FilesScreen(onBack = { showFiles = false })
+        return
+    }
+
     // App से बाहर जाने या screen बदलने पर mic बंद
     DisposableEffect(Unit) {
         val owner = context as? ComponentActivity
@@ -146,8 +157,6 @@ fun HomeScreen(onKey: () -> Unit) {
             stopAll()
         }
     }
-    val view = LocalView.current
-    SideEffect { view.keepScreenOn = liveOn }
 
     Column(
         Modifier.fillMaxSize().neviaBackground().statusBarsPadding().imePadding()
@@ -168,7 +177,7 @@ fun HomeScreen(onKey: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
             }
             if (!typing) {
-                MenuRow(soon)
+                MenuRow(open)
                 Spacer(Modifier.height(8.dp))
                 InfoRow()
                 Spacer(Modifier.height(12.dp))
@@ -176,6 +185,6 @@ fun HomeScreen(onKey: () -> Unit) {
             ChatBar(input, { input = it }, { soon("Attach") }, { send() })
             Spacer(Modifier.height(8.dp))
         }
-        if (!typing) NeviaNavBar(onMic = { tapMic() }, onSoon = soon)
+        if (!typing) NeviaNavBar(onMic = { tapMic() }, onSoon = open)
     }
 }
