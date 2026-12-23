@@ -1,5 +1,7 @@
 package com.rupnath.nevia
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -26,12 +28,50 @@ object NeviaCoder {
     private val main = Handler(Looper.getMainLooper())
     private val project = linkedMapOf<String, String>()
     private val requests = mutableListOf<String>()
+    private var store: SharedPreferences? = null
+    private var generation = 0
 
     fun files(): Map<String, String> = LinkedHashMap(project)
 
+    fun history(): List<String> = requests.toList()
+
+    // app खुलने पर पिछला project वापस लाता है
+    fun load(context: Context) {
+        if (store != null) return
+        val prefs = context.applicationContext
+            .getSharedPreferences("nevia_create", Context.MODE_PRIVATE)
+        store = prefs
+        try {
+            val saved = JSONObject(prefs.getString("project", null) ?: return)
+            val files = saved.getJSONArray("files")
+            for (i in 0 until files.length()) {
+                val file = files.getJSONObject(i)
+                project[file.getString("name")] = file.getString("content")
+            }
+            val asked = saved.getJSONArray("requests")
+            for (i in 0 until asked.length()) requests.add(asked.getString(i))
+        } catch (e: JSONException) {
+            project.clear()
+            requests.clear()
+        }
+    }
+
+    private fun keep() {
+        val files = JSONArray()
+        project.forEach { (name, code) ->
+            files.put(JSONObject().put("name", name).put("content", code))
+        }
+        val asked = JSONArray()
+        requests.takeLast(10).forEach { asked.put(it) }
+        val saved = JSONObject().put("files", files).put("requests", asked)
+        store?.edit()?.putString("project", saved.toString())?.apply()
+    }
+
     fun reset() {
+        generation++
         project.clear()
         requests.clear()
+        store?.edit()?.remove("project")?.apply()
     }
 
     fun ask(
@@ -43,6 +83,7 @@ object NeviaCoder {
         onError: (String) -> Unit
     ) {
         val body = body(instruction, image, imageType)
+        val started = generation
 
         Thread {
             try {
@@ -55,8 +96,11 @@ object NeviaCoder {
                 }
                 val note = result.optString("note")
                 main.post {
-                    project.putAll(updates)
-                    requests.add(instruction)
+                    if (started == generation) {
+                        project.putAll(updates)
+                        requests.add(instruction)
+                        keep()
+                    }
                     onDone(note)
                 }
             } catch (e: IOException) {
