@@ -99,7 +99,8 @@ fun HomeScreen(onKey: () -> Unit) {
         NeviaVoice.speak(
             context,
             key,
-            answer,
+            // links सिर्फ़ दिखाने हैं, बोलने नहीं
+            answer.substringBefore("\n\nSources:"),
             onStart = { if (id == turn) state = NeviaState.Speaking },
             onDone = { if (id == turn) state = NeviaState.Idle },
             onError = {
@@ -117,6 +118,19 @@ fun HomeScreen(onKey: () -> Unit) {
         input = ""
         stopAll()
         val id = turn
+
+        // Tavily key यहीं save होती है, Gemini को कभी नहीं जाती
+        if (question.contains("tvly-", ignoreCase = true)) {
+            val found = Regex("(?i)^search\\s*key\\s*:?\\s*(tvly-\\S+)$").find(question)
+            reply = if (found != null) {
+                NeviaKey.save(context, found.groupValues[1], "tavily")
+                "Search key save हो गई, Boss। अब मैं web search कर सकती हूँ।"
+            } else {
+                "Key ऐसे भेजिए: search key tvly-आपकी-key"
+            }
+            return
+        }
+
         val key = NeviaKey.load(context)
         val done = NeviaActions.run(context, question)
         if (done != null) {
@@ -139,7 +153,8 @@ fun HomeScreen(onKey: () -> Unit) {
                     reply = it
                     state = NeviaState.Error
                 }
-            }
+            },
+            searchKey = NeviaKey.load(context, "tavily")
         )
     }
 
