@@ -49,37 +49,53 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Intro एक बार दिखाने का flag
+// Intro और permissions एक बार दिखाने के flag
 private const val ONBOARD_PREFS = "nevia_onboarding"
 private const val ONBOARD_DONE = "intro_done"
+private const val PERMS_DONE = "permissions_done"
+
+private fun onboardPrefs(context: Context) =
+    context.getSharedPreferences(ONBOARD_PREFS, Context.MODE_PRIVATE)
 
 fun isIntroDone(context: Context): Boolean =
-    context.getSharedPreferences(ONBOARD_PREFS, Context.MODE_PRIVATE)
-        .getBoolean(ONBOARD_DONE, false)
+    onboardPrefs(context).getBoolean(ONBOARD_DONE, false)
 
 fun markIntroDone(context: Context) {
-    context.getSharedPreferences(ONBOARD_PREFS, Context.MODE_PRIVATE)
-        .edit()
-        .putBoolean(ONBOARD_DONE, true)
-        .apply()
+    onboardPrefs(context).edit().putBoolean(ONBOARD_DONE, true).apply()
 }
 
 @Composable
 fun NeviaApp() {
     val context = LocalContext.current
     var showIntro by remember { mutableStateOf(!isIntroDone(context)) }
-    var showPermission by remember { mutableStateOf(!hasMicPermission(context)) }
     var showKey by remember { mutableStateOf(NeviaKey.load(context) == null) }
+    var showPermission by remember {
+        mutableStateOf(!onboardPrefs(context).getBoolean(PERMS_DONE, false))
+    }
+
+    // काली screen पर ऊपर के icons सफ़ेद, Home पर गहरे
+    val darkScreen = showIntro || showKey || showPermission
+    LaunchedEffect(darkScreen) {
+        val style = if (darkScreen) SystemBarStyle.dark(0)
+        else SystemBarStyle.light(0, 0)
+        (context as? ComponentActivity)?.enableEdgeToEdge(
+            statusBarStyle = style,
+            navigationBarStyle = style
+        )
+    }
 
     if (showIntro) {
         IntroScreen(onFinish = {
             markIntroDone(context)
             showIntro = false
         })
-    } else if (showPermission) {
-        PermissionScreen(onDone = { showPermission = false })
     } else if (showKey) {
         KeyScreen(onDone = { showKey = false })
+    } else if (showPermission) {
+        PermissionScreen(onDone = {
+            onboardPrefs(context).edit().putBoolean(PERMS_DONE, true).apply()
+            showPermission = false
+        })
     } else {
         HomeScreen(onKey = { showKey = true })
     }
