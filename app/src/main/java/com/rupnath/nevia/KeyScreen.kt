@@ -1,11 +1,21 @@
 package com.rupnath.nevia
 
 import android.content.Intent
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,10 +24,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -32,8 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -51,10 +62,15 @@ private const val CHECK_URL = "https://generativelanguage.googleapis.com/v1beta/
 private const val MIN_KEY_LENGTH = 20
 private const val CHECK_DELAY_MS = 1000L
 
-// इस file के अपने रंग, ताकि दूसरी files के रंगों से टकराव न हो
-private val KeyLightPink = Color(0xFFFFF0F6)
-private val KeySoftPink = Color(0xFFFFB3D1)
-private val KeyPlum = Color(0xFF2E0A24)
+// intro_1 में "अब मैं सोच सकती हूँ" इसी समय (ms) से शुरू होता है (अनुमान, फ़ोन में जाँचना होगा)
+private const val ACTIVATE_FROM_MS = 26400
+private const val ACTIVATION_TEXT = "अब मैं सोच सकती हूँ!"
+
+private val KeyBlack = Color(0xFF000000)
+private val KeyPurple = Color(0xFF9B3DFF)
+private val KeyBlue = Color(0xFF3DA5FF)
+private val KeyPink = Color(0xFFFF5FD2)
+private val KeyInput = Color(0xFF120D1A)
 
 @Composable
 fun KeyScreen(onDone: () -> Unit) {
@@ -64,7 +80,29 @@ fun KeyScreen(onDone: () -> Unit) {
     var message by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf(false) }
+    var caption by remember { mutableStateOf("") }
 
+    // Key सफल होने पर AI Core का activation animation
+    val activate by animateFloatAsState(
+        targetValue = if (success) 1f else 0f,
+        animationSpec = tween(1400),
+        label = "activate"
+    )
+    val infinite = rememberInfiniteTransition(label = "key")
+    val pulse by infinite.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(1600), RepeatMode.Reverse),
+        label = "pulse"
+    )
+    val spin by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing)),
+        label = "spin"
+    )
+
+    // Key की असली जाँच (पहले जैसी)
     LaunchedEffect(apiKey) {
         val key = apiKey.trim()
         success = false
@@ -82,15 +120,8 @@ fun KeyScreen(onDone: () -> Unit) {
             checking = false
             if (code == 200) {
                 NeviaKey.save(context, key)
+                message = ""
                 success = true
-                message = "✓ बिल्कुल सही!"
-                NeviaVoice.speak(
-                    context,
-                    key,
-                    "बिल्कुल सही! अब मैं पूरी तरह तैयार हूँ।",
-                    onStart = { onDone() },
-                    onError = { onDone() }
-                )
             } else {
                 message = if (code == -1) {
                     "Internet check कीजिए"
@@ -101,10 +132,31 @@ fun KeyScreen(onDone: () -> Unit) {
         }
     }
 
+    // सिर्फ़ API connect होने के बाद: आवाज़ का आख़िरी वाक्य + धीरे-धीरे caption
+    LaunchedEffect(success) {
+        if (!success) return@LaunchedEffect
+        val mp = MediaPlayer.create(context, R.raw.intro_1)
+        try {
+            if (mp != null) {
+                mp.seekTo(ACTIVATE_FROM_MS)
+                mp.start()
+            }
+            caption = ""
+            for (i in 1..ACTIVATION_TEXT.length) {
+                caption = ACTIVATION_TEXT.take(i)
+                delay(70L)
+            }
+            delay(1200L)
+            onDone()
+        } finally {
+            mp?.release()
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(KeyLightPink, KeySoftPink, Color(0xFFFF8CC6))))
+            .background(KeyBlack)
             .systemBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
@@ -112,71 +164,127 @@ fun KeyScreen(onDone: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Top
     ) {
-        NeviaVisual(
-            Modifier.fillMaxWidth().height(220.dp),
-            if (checking) NeviaState.Thinking else NeviaState.Idle
-        )
-        Text("एक कदम बाकी है!", color = KeyPlum, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(16.dp))
+        // AI Core
+        Box(modifier = Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val c = center
+                val r = size.minDimension / 2f
+                val level = activate
+                val core = r * 0.32f * pulse * (0.35f + 0.65f * level)
 
-        KeyPinkButton("Get API Key") {
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEY_PAGE)))
-            } catch (e: Exception) {
-                Toast.makeText(context, "Browser नहीं खुला", Toast.LENGTH_SHORT).show()
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Create API key दबाएँ → project चुनें या बनाएँ → Copy करें",
-            color = KeyPlum,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(16.dp))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.9f * (0.4f + 0.6f * level)),
+                            KeyPurple.copy(alpha = 0.8f),
+                            Color.Transparent
+                        ),
+                        center = c,
+                        radius = core * 1.8f
+                    ),
+                    radius = core * 1.8f,
+                    center = c
+                )
+                drawCircle(
+                    color = KeyBlue.copy(alpha = 0.5f),
+                    radius = r * 0.5f,
+                    center = c,
+                    style = Stroke(width = 2.dp.toPx())
+                )
 
-        BasicTextField(
-            value = apiKey,
-            onValueChange = { apiKey = it },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            textStyle = TextStyle(color = KeyPlum, fontSize = 16.sp),
-            modifier = Modifier.fillMaxWidth().glass(20).padding(16.dp),
-            decorationBox = { field ->
-                if (apiKey.isEmpty()) {
-                    Text("Gemini key यहाँ डालें", color = KeyPlum.copy(alpha = 0.5f))
+                // Activation के बाद घूमती तीन arcs
+                if (level > 0f) {
+                    val orbit = r * 0.7f
+                    for (k in 0..2) {
+                        drawArc(
+                            color = KeyPink.copy(alpha = 0.75f * level),
+                            startAngle = spin + k * 120f,
+                            sweepAngle = 70f,
+                            useCenter = false,
+                            topLeft = androidx.compose.ui.geometry.Offset(c.x - orbit, c.y - orbit),
+                            size = Size(orbit * 2, orbit * 2),
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
+                    }
                 }
-                field()
             }
-        )
-        Spacer(Modifier.height(10.dp))
-
-        KeyPinkButton("Paste") {
-            apiKey = clipboard.getText()?.text?.trim() ?: apiKey
         }
 
-        Spacer(Modifier.height(14.dp))
-        Text(
-            message,
-            color = if (success) Color(0xFF0B7A34) else KeyPlum,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
+        if (!success) {
+            Text("एक कदम बाकी है!", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(16.dp))
+
+            KeyGradientButton("GET API KEY") {
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEY_PAGE)))
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Browser नहीं खुला", Toast.LENGTH_SHORT).show()
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Create API key दबाएँ → project चुनें या बनाएँ → Copy करें",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(16.dp))
+
+            BasicTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(KeyInput)
+                    .border(1.dp, KeyPurple, RoundedCornerShape(20.dp))
+                    .padding(16.dp),
+                decorationBox = { field ->
+                    if (apiKey.isEmpty()) {
+                        Text("Gemini key यहाँ डालें", color = Color.White.copy(alpha = 0.4f))
+                    }
+                    field()
+                }
+            )
+            Spacer(Modifier.height(10.dp))
+
+            KeyGradientButton("PASTE") {
+                apiKey = clipboard.getText()?.text?.trim() ?: apiKey
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Text(
+                message,
+                color = KeyPink,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+        } else {
+            // Caption: धीरे-धीरे आएगा, बोले गए वाक्य के साथ
+            Spacer(Modifier.height(24.dp))
+            Text(
+                caption,
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
 @Composable
-private fun KeyPinkButton(
-    label: String,
-    modifier: Modifier = Modifier.fillMaxWidth(),
-    onClick: () -> Unit
-) {
+private fun KeyGradientButton(label: String, onClick: () -> Unit) {
     Box(
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxWidth()
             .height(52.dp)
             .clip(RoundedCornerShape(26.dp))
-            .background(Brush.horizontalGradient(listOf(NeonPink, DeepPink)))
+            .background(Brush.horizontalGradient(listOf(KeyPurple, KeyBlue)))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
