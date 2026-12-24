@@ -18,13 +18,11 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.text.SimpleDateFormat
 import java.util.*
 
 private val purple = Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8)))
@@ -155,34 +153,13 @@ fun MenuRow(onClick: (String) -> Unit) {
 
 @Composable
 fun InfoRow() {
-    val now = Date()
-    val day = SimpleDateFormat("d", Locale.ENGLISH).format(now)
-    val date = SimpleDateFormat("EEE, MMM", Locale.ENGLISH).format(now)
     Row(
         Modifier.padding(horizontal = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        InfoTile(Icons.Rounded.Cloud, "Mausam", "--", "Data nahi", Modifier.weight(1f))
-        InfoTile(Icons.Rounded.CalendarMonth, "Aaj", day, date, Modifier.weight(1f))
-        InfoTile(Icons.Rounded.Favorite, "Mood", "Set", "karein", Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun InfoTile(
-    icon: ImageVector, title: String, value: String, note: String, modifier: Modifier
-) {
-    Column(
-        modifier.height(96.dp).glass(24).padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.Center
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = DeepPink, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(title, color = Plum, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
-        Text(value, color = Plum, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-        Text(note, color = SoftText, fontSize = 11.sp, maxLines = 1)
+        BatteryCard(Modifier.weight(1f))
+        NetworkCard(Modifier.weight(1f))
+        PulseCard(Modifier.weight(1f))
     }
 }
 
