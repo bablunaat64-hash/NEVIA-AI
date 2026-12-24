@@ -256,6 +256,6 @@ fun CreateScreen(onBack: () -> Unit) {
                 modifier = Modifier.clickable { image = null }.padding(4.dp)
             )
         }
-        ChatBar(input, { input = it }, { picker.launch(arrayOf("image/*")) }, { send() })
+        CreateInputBar(input, { input = it }, { picker.launch(arrayOf("image/*")) }, { send() })
     }
 }
