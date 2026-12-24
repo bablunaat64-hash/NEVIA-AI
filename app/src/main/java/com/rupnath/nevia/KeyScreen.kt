@@ -52,8 +52,12 @@ private const val API_CAPTION =
 private const val ACTIVE_CAPTION =
     "Connected, Boss! My AI mind is now awake. I'm ready to understand you."
 
+/**
+ * fromSettings = false : onboarding (caption, orb, आवाज़ सब दिखेगा)
+ * fromSettings = true  : Settings से खुला (सिर्फ़ नया card, steps और status)
+ */
 @Composable
-fun KeyScreen(onDone: () -> Unit) {
+fun KeyScreen(fromSettings: Boolean, onDone: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var apiKey by remember { mutableStateOf("") }
@@ -64,7 +68,8 @@ fun KeyScreen(onDone: () -> Unit) {
     var replay by remember { mutableIntStateOf(0) }
     var hideCaption by remember { mutableStateOf(false) }
 
-    val voice = rememberOnboardVoice(
+    // Settings मोड में voice नहीं चलेगी, इसलिए resource भी नहीं माँगते
+    val voice = if (fromSettings) null else rememberOnboardVoice(
         if (success) R.raw.onboard_activation else R.raw.onboard_api,
         muted,
         replay
@@ -80,7 +85,7 @@ fun KeyScreen(onDone: () -> Unit) {
         label = "caption"
     )
 
-    // Key की असली जाँच
+    // Key की असली जाँच (दोनों मोड में एक जैसी)
     LaunchedEffect(apiKey, attempt) {
         val key = apiKey.trim()
         success = false
@@ -107,21 +112,55 @@ fun KeyScreen(onDone: () -> Unit) {
         }
     }
 
-    // आवाज़ पूरी होने के बाद caption गायब
-    LaunchedEffect(voice, voice.done) {
-        hideCaption = false
-        if (voice.done) {
-            delay(2500L)
-            hideCaption = true
+    // Onboarding: आवाज़ पूरी होने के बाद caption गायब
+    if (!fromSettings && voice != null) {
+        LaunchedEffect(voice, voice.done) {
+            hideCaption = false
+            if (voice.done) {
+                delay(2500L)
+                hideCaption = true
+            }
+        }
+        // आवाज़ पूरी होने पर अपने आप आगे
+        LaunchedEffect(success, voice, voice.done) {
+            if (success && voice.done) {
+                delay(800L)
+                onDone()
+            }
         }
     }
 
-    // S5: आवाज़ पूरी होने पर अपने आप आगे
-    LaunchedEffect(success, voice, voice.done) {
-        if (success && voice.done) {
-            delay(800L)
-            onDone()
+    // Settings मोड: key सही होते ही पिछली screen पर लौट जाएँ
+    if (fromSettings) {
+        LaunchedEffect(success) {
+            if (success) {
+                delay(800L)
+                onDone()
+            }
         }
+    }
+
+    if (fromSettings) {
+        SettingsKeyContent(
+            apiKey = apiKey,
+            onKeyChange = { apiKey = it },
+            message = message,
+            success = success,
+            onGetKey = {
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEY_PAGE)))
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Browser नहीं खुला", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onPaste = {
+                val text = clipboard.getText()?.text?.trim()
+                if (!text.isNullOrEmpty()) apiKey = text
+                attempt++
+            },
+            onBack = onDone
+        )
+        return
     }
 
     OnboardBackground {
@@ -152,93 +191,31 @@ fun KeyScreen(onDone: () -> Unit) {
             ) {
                 OnboardCaption(
                     if (success) ACTIVE_CAPTION else API_CAPTION,
-                    voice.progress
+                    voice?.progress ?: 0f
                 )
             }
             Spacer(Modifier.height(12.dp))
 
             if (!success) {
-                // Get API Key
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Brush.horizontalGradient(listOf(OnboardPurple, OnboardBlue)))
-                        .clickable {
-                            try {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEY_PAGE)))
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Browser नहीं खुला", Toast.LENGTH_SHORT).show()
-                            }
+                KeyInputBlock(
+                    apiKey = apiKey,
+                    onKeyChange = { apiKey = it },
+                    message = message,
+                    onGetKey = {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEY_PAGE)))
+                        } catch (e: Exception) {
+                            Toast.makeText(context, "Browser नहीं खुला", Toast.LENGTH_SHORT).show()
                         }
-                        .padding(horizontal = 40.dp, vertical = 13.dp)
-                ) {
-                    Text("Get API Key  ↗", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Create API key दबाएँ → project चुनें या बनाएँ → Copy करें",
-                    color = OnboardLavender.copy(alpha = 0.8f),
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(14.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BasicTextField(
-                        value = apiKey,
-                        onValueChange = { apiKey = it },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        textStyle = TextStyle(color = OnboardLavender, fontSize = 15.sp),
-                        cursorBrush = SolidColor(OnboardPurple),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White)
-                            .border(1.5.dp, OnboardPurple, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 14.dp, vertical = 15.dp),
-                        decorationBox = { field ->
-                            Box {
-                                if (apiKey.isEmpty()) {
-                                    Text(
-                                        "Enter Gemini key here",
-                                        color = OnboardLavender.copy(alpha = 0.5f),
-                                        fontSize = 14.sp
-                                    )
-                                }
-                                field()
-                            }
-                        }
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Brush.horizontalGradient(listOf(OnboardPink, OnboardPurple)))
-                            .clickable {
-                                val text = clipboard.getText()?.text?.trim()
-                                if (!text.isNullOrEmpty()) apiKey = text
-                                attempt++
-                            }
-                            .padding(horizontal = 20.dp, vertical = 15.dp)
-                    ) {
-                        Text("Paste", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    },
+                    onPaste = {
+                        val text = clipboard.getText()?.text?.trim()
+                        if (!text.isNullOrEmpty()) apiKey = text
+                        attempt++
                     }
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    message,
-                    color = OnboardPurple,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
                 )
             }
 
-            // Replay
             Box(Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
@@ -251,6 +228,182 @@ fun KeyScreen(onDone: () -> Unit) {
             }
         }
     }
+}
+
+/** Settings वाली नई screen: card, key box, Paste/Get API Key, तीन steps और status */
+@Composable
+private fun SettingsKeyContent(
+    apiKey: String,
+    onKeyChange: (String) -> Unit,
+    message: String,
+    success: Boolean,
+    onGetKey: () -> Unit,
+    onPaste: () -> Unit,
+    onBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .neviaBackground()
+            .systemBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "वापस", onBack)
+            Spacer(Modifier.width(14.dp))
+            Text("API Key", color = Plum, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Spacer(Modifier.height(16.dp))
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(24)
+                .padding(18.dp)
+        ) {
+            Text("तीन आसान steps", color = Plum, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Text("① Key बनाएँ", color = SoftText, fontSize = 14.sp)
+            Text("② Copy करें", color = SoftText, fontSize = 14.sp)
+            Text("③ Paste करें", color = SoftText, fontSize = 14.sp)
+            Spacer(Modifier.height(14.dp))
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Brush.horizontalGradient(listOf(DeepPink, DeepPurple)))
+                    .clickable(onClick = onGetKey)
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+            ) {
+                Text("Get API Key  ↗", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BasicTextField(
+                    value = apiKey,
+                    onValueChange = onKeyChange,
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    textStyle = TextStyle(color = Plum, fontSize = 15.sp),
+                    cursorBrush = SolidColor(DeepPink),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .border(1.5.dp, DeepPink, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 15.dp),
+                    decorationBox = { field ->
+                        Box {
+                            if (apiKey.isEmpty()) {
+                                Text("Enter Gemini key here", color = SoftText.copy(alpha = 0.5f), fontSize = 14.sp)
+                            }
+                            field()
+                        }
+                    }
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.horizontalGradient(listOf(NeonPink, DeepPink)))
+                        .clickable(onClick = onPaste)
+                        .padding(horizontal = 20.dp, vertical = 15.dp)
+                ) {
+                    Text("Paste", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            // Status: जाँच हो रही है → ✓ Connected, या गलत होने पर लाल message
+            when {
+                success -> Text("✓ Connected", color = Color(0xFF1B8A3E), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                message.isNotEmpty() -> Text(
+                    message,
+                    color = if (message.startsWith("जाँच")) SoftText else Color(0xFFC62828),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyInputBlock(
+    apiKey: String,
+    onKeyChange: (String) -> Unit,
+    message: String,
+    onGetKey: () -> Unit,
+    onPaste: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.horizontalGradient(listOf(OnboardPurple, OnboardBlue)))
+            .clickable(onClick = onGetKey)
+            .padding(horizontal = 40.dp, vertical = 13.dp)
+    ) {
+        Text("Get API Key  ↗", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    }
+    Spacer(Modifier.height(8.dp))
+    Text(
+        "Create API key दबाएँ → project चुनें या बनाएँ → Copy करें",
+        color = OnboardLavender.copy(alpha = 0.8f),
+        fontSize = 12.sp,
+        textAlign = TextAlign.Center
+    )
+    Spacer(Modifier.height(14.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BasicTextField(
+            value = apiKey,
+            onValueChange = onKeyChange,
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            textStyle = TextStyle(color = OnboardLavender, fontSize = 15.sp),
+            cursorBrush = SolidColor(OnboardPurple),
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White)
+                .border(1.5.dp, OnboardPurple, RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp, vertical = 15.dp),
+            decorationBox = { field ->
+                Box {
+                    if (apiKey.isEmpty()) {
+                        Text("Enter Gemini key here", color = OnboardLavender.copy(alpha = 0.5f), fontSize = 14.sp)
+                    }
+                    field()
+                }
+            }
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(Brush.horizontalGradient(listOf(OnboardPink, OnboardPurple)))
+                .clickable(onClick = onPaste)
+                .padding(horizontal = 20.dp, vertical = 15.dp)
+        ) {
+            Text("Paste", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Text(
+        message,
+        color = OnboardPurple,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center
+    )
 }
 
 @Composable
