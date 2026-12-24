@@ -7,9 +7,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,11 +29,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Screen बंद होने पर भी बातचीत याद रहे
+// Screen बंद होने पर भी चलता जवाब याद रहे
 private object CreateState {
-    val log = mutableStateListOf<String>()
     var busy by mutableStateOf(false)
     var version by mutableStateOf(0)
+    var live by mutableStateOf("")
+    var building by mutableStateOf(false)
+    var lastImage: ByteArray? = null
+    var lastType = "image/jpeg"
 }
 
 private const val MAX_IMAGE = 4 * 1024 * 1024
@@ -44,13 +49,23 @@ fun CreateScreen(onBack: () -> Unit) {
     var opened by remember { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf(false) }
     val files = remember(CreateState.version) { NeviaCoder.files() }
+    val messages = remember(CreateState.version) { NeviaCoder.messages() }
+
+    val listState = rememberLazyListState()
+    val dragged by listState.interactionSource.collectIsDraggedAsState()
+    var follow by remember { mutableStateOf(true) }
+
+    // आप ऊपर पढ़ रहे हों तो screen नीचे नहीं खींचते
+    LaunchedEffect(dragged) {
+        follow = if (dragged) false else !listState.canScrollForward
+    }
+    LaunchedEffect(messages.size, CreateState.live, CreateState.building, follow, preview, opened) {
+        if (follow && messages.isNotEmpty()) listState.scrollToItem(messages.size + 3)
+    }
 
     // पिछला project वापस लाना
     LaunchedEffect(Unit) {
         NeviaCoder.load(context)
-        if (CreateState.log.isEmpty()) {
-            NeviaCoder.history().forEach { CreateState.log.add("आप: $it") }
-        }
         CreateState.version++
     }
 
@@ -61,6 +76,33 @@ fun CreateScreen(onBack: () -> Unit) {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) image = uri
+    }
+
+    fun start(key: String, request: String, bytes: ByteArray?, type: String) {
+        CreateState.busy = true
+        CreateState.live = ""
+        CreateState.building = false
+        CreateState.lastImage = bytes
+        CreateState.lastType = type
+        follow = true
+
+        fun finished() {
+            CreateState.busy = false
+            CreateState.live = ""
+            CreateState.building = false
+            CreateState.version++
+        }
+
+        NeviaCoder.send(
+            key, request, bytes, type,
+            onText = { text, building ->
+                CreateState.live = text
+                CreateState.building = building
+            },
+            onDone = { finished() },
+            onError = { finished() }
+        )
+        CreateState.version++
     }
 
     fun send() {
@@ -88,25 +130,21 @@ fun CreateScreen(onBack: () -> Unit) {
         }
         input = ""
         image = null
-        CreateState.busy = true
-        CreateState.log.add("आप: $request")
-        NeviaCoder.ask(
-            key,
-            request,
-            bytes,
-            type,
-            onDone = {
-                CreateState.busy = false
-                CreateState.version++
-                CreateState.log.add("NEVIA: $it")
-            },
-            onError = {
-                CreateState.busy = false
-                CreateState.log.add("NEVIA: $it")
-            }
-        )
+        start(key, request, bytes, type)
     }
 
+    fun retry() {
+        if (CreateState.busy) return
+        val key = NeviaKey.load(context)
+        if (key == null) {
+            toast("पहले Gemini key डालें")
+            return
+        }
+        val question = NeviaCoder.dropFailed() ?: return
+        start(key, question, CreateState.lastImage, CreateState.lastType)
+    }
+
+    // Save और Download दोनों NEVIA के Files में रखते हैं
     fun saveAll() {
         if (files.isEmpty()) {
             toast("अभी कोई file नहीं बनी")
@@ -122,6 +160,15 @@ fun CreateScreen(onBack: () -> Unit) {
     }
 
     BackHandler { if (opened != null) opened = null else onBack() }
+
+    val resultCard: @Composable (List<String>) -> Unit = { features ->
+        CreateResultCard(
+            files, features,
+            onPreview = { preview = true },
+            onDownload = { saveAll() },
+            onOpen = { opened = it }
+        )
+    }
 
     Column(
         Modifier.fillMaxSize().neviaBackground().systemBarsPadding()
@@ -144,7 +191,7 @@ fun CreateScreen(onBack: () -> Unit) {
             RoundButton(Icons.Rounded.Add, "नया project") {
                 if (!CreateState.busy) {
                     NeviaCoder.reset()
-                    CreateState.log.clear()
+                    CreateState.lastImage = null
                     CreateState.version++
                     opened = null
                 }
@@ -163,29 +210,42 @@ fun CreateScreen(onBack: () -> Unit) {
                 Text(code, color = Plum, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
             }
         } else {
+            val cardAt = messages.indexOfLast { it.files.isNotEmpty() }
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (CreateState.log.isEmpty()) {
+                if (messages.isEmpty()) {
                     item { Text("बताइए क्या बनाना है?", color = SoftText) }
                 }
-                items(CreateState.log) { line ->
-                    Box(Modifier.fillMaxWidth().glass(16).padding(12.dp)) {
-                        Text(line, color = Plum, fontSize = 14.sp)
+                // पहले से बने project का card
+                if (cardAt < 0 && files.isNotEmpty()) {
+                    item { AiMessage("आपका पिछला project", card = { resultCard(emptyList()) }) }
+                }
+                itemsIndexed(messages) { index, message ->
+                    if (message.fromUser) {
+                        UserMessage(message)
+                    } else {
+                        AiMessage(
+                            text = message.text,
+                            time = message.time,
+                            error = message.error,
+                            onRetry = if (index == messages.lastIndex) ({ retry() }) else null,
+                            card = { if (index == cardAt) resultCard(message.features) }
+                        )
                     }
                 }
                 if (CreateState.busy) {
-                    item { Text("Code बन रहा है...", color = SoftText) }
-                }
-                items(files.keys.toList()) { name ->
-                    Box(
-                        Modifier.fillMaxWidth().glass(16)
-                            .clickable { opened = name }.padding(12.dp)
-                    ) {
-                        Text("📄 $name", color = DeepPink, fontWeight = FontWeight.Bold)
+                    item {
+                        AiMessage(
+                            text = CreateState.live,
+                            typing = true,
+                            building = CreateState.building
+                        )
                     }
                 }
+                item { Spacer(Modifier.height(1.dp)) }
             }
         }
         Spacer(Modifier.height(8.dp))
