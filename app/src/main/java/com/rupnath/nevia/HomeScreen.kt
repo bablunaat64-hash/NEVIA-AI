@@ -50,6 +50,8 @@ fun HomeScreen(onKey: () -> Unit) {
     var settingsOpen by remember { mutableStateOf(false) }
     var attachOpen by remember { mutableStateOf(false) }
     var attached by remember { mutableStateOf<NeviaFile?>(null) }
+    // Live से आई website की बात
+    var createAsked by remember { mutableStateOf<String?>(null) }
     val open: (String) -> Unit = {
         when (it) {
             "Files" -> showFiles = true
@@ -77,7 +79,9 @@ fun HomeScreen(onKey: () -> Unit) {
                 reply = it
             },
             // Live बातचीत का text सीधे chat history में जाता है
-            onLiveText = { role, text -> NeviaBrain.addLive(role, text) }
+            onLiveText = { role, text -> NeviaBrain.addLive(role, text) },
+            // website बनाने की बात मिली
+            onCreate = { createAsked = it }
         )
     }
 
@@ -210,6 +214,16 @@ fun HomeScreen(onKey: () -> Unit) {
             searchKey = NeviaKey.load(context, "tavily"),
             file = file
         )
+    }
+
+    // Live ने website की बात दी: mic बंद करके Create खोलते हैं
+    LaunchedEffect(createAsked) {
+        val asked = createAsked ?: return@LaunchedEffect
+        createAsked = null
+        stopAll()
+        reply = ""
+        CreateRequest.pending = asked
+        showCreate = true
     }
 
     val view = LocalView.current
