@@ -1,8 +1,12 @@
 package com.rupnath.nevia
 
+import android.Manifest
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -69,6 +74,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var messages by remember { mutableStateOf(readChat(context)) }
     var input by remember { mutableStateOf("") }
+    var attached by remember { mutableStateOf<NeviaFile?>(null) }
     var pending by remember { mutableStateOf<String?>(null) }
     var streaming by remember { mutableStateOf<String?>(null) }
     var thinking by remember { mutableStateOf(false) }
@@ -92,6 +98,20 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         onDispose { NeviaVoice.stop() }
     }
 
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            errorText = ""
+            NeviaBrain.readFile(
+                context,
+                uri,
+                onDone = { attached = it },
+                onError = { errorText = it }
+            )
+        }
+    }
+
     val display = buildList {
         addAll(messages)
         pending?.let { add(ChatMsg(true, it)) }
@@ -104,11 +124,11 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         if (display.isNotEmpty()) listState.animateScrollToItem(display.size - 1)
     }
 
-    fun startAsk(question: String, key: String) {
+    fun startAsk(question: String, key: String, file: NeviaFile?) {
         NeviaVoice.stop()
         playing = false
         errorText = ""
-        pending = question
+        pending = if (file == null) question else "$question [फ़ाइल: ${file.name}]"
         streaming = null
         thinking = true
         NeviaBrain.ask(
@@ -123,13 +143,15 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
             },
             onError = { msg ->
                 // सवाल वापस input में, ताकि दोबारा भेज सकें
-                input = question
+                input = if (file == null) question else ""
+                attached = file
                 pending = null
                 streaming = null
                 thinking = false
                 errorText = msg
             },
             searchKey = NeviaKey.load(context, "tavily"),
+            file = file,
             onPiece = { piece ->
                 streaming = (streaming ?: "") + piece
             }
@@ -137,15 +159,21 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     }
 
     fun send() {
-        val question = input.trim()
-        if (question.isEmpty() || thinking) return
+        val file = attached
+        var question = input.trim()
+        if (question.isEmpty()) {
+            if (file == null) return
+            question = "इस फ़ाइल में क्या है? आसान भाषा में बताइए।"
+        }
+        if (thinking) return
         val key = NeviaKey.load(context)
         if (key == null) {
             onKey()
             return
         }
         input = ""
-        startAsk(question, key)
+        attached = null
+        startAsk(question, key, file)
     }
 
     fun regenerate() {
@@ -159,7 +187,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         val question = NeviaBrain.dropLastReply() ?: return
         votes.clear()
         messages = readChat(context)
-        startAsk(question, key)
+        startAsk(question, key, null)
     }
 
     fun play(text: String) {
@@ -254,10 +282,39 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
             )
         }
 
+        attached?.let { file ->
+            Row(
+                Modifier.fillMaxWidth().glass(20).padding(start = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(file.name, color = Plum, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                Text(
+                    "हटाएँ",
+                    color = Plum,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { attached = null }.padding(14.dp)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
         Row(
             Modifier.fillMaxWidth().height(58.dp).glass(29).padding(horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // + (Add) असली vector icon, फ़ाइल/फ़ोटो चुनने के लिए
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF))))
+                    .border(1.5.dp, CardBorder, CircleShape)
+                    .clickable {
+                        picker.launch(arrayOf("image/*", "application/pdf", "text/*"))
+                    },
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Rounded.Add, "फ़ाइल जोड़ें", tint = DeepPink) }
             BasicTextField(
                 value = input,
                 onValueChange = { input = it },
@@ -265,10 +322,10 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                 textStyle = TextStyle(color = Plum, fontSize = 15.sp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { send() }),
-                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 decorationBox = { field ->
                     if (input.isEmpty()) {
-                        Text("NEVIA se kuch bhi poochho...", color = SoftText, fontSize = 14.sp, maxLines = 1)
+                        Text("NEVIA से कुछ भी पूछिए...", color = SoftText, fontSize = 14.sp, maxLines = 1)
                     }
                     field()
                 }
