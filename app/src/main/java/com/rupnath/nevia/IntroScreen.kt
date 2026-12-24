@@ -69,84 +69,85 @@ fun IntroScreen(onFinish: () -> Unit) {
     )
     val captionAlpha by animateFloatAsState(if (voice.done) 0f else 1f, tween(400), label = "fade")
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .systemBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            IconButton(onClick = { muted = !muted }) {
-                Icon(
-                    if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                    "Sound", tint = Color.White
+    OnboardBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                IconButton(onClick = { muted = !muted }) {
+                    Icon(
+                        if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                        "Sound", tint = OnboardLavender
+                    )
+                }
+                TextButton(onClick = onFinish) {
+                    Text("Skip", color = OnboardPurple, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(340.dp), contentAlignment = Alignment.Center) {
+                OnboardOrb(
+                    modifier = Modifier.size(if (isFeatures) 200.dp else 340.dp),
+                    power = wake,
+                    nameSize = if (isFeatures) 24 else 40
                 )
-            }
-            TextButton(onClick = onFinish) {
-                Text("Skip", color = OnboardBlue, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.size(340.dp), contentAlignment = Alignment.Center) {
-            OnboardOrb(
-                modifier = Modifier.size(if (isFeatures) 200.dp else 340.dp),
-                power = wake,
-                nameSize = if (isFeatures) 24 else 40
-            )
-            if (isFeatures) {
-                introFeatures.forEachIndexed { i, f ->
-                    // समय अनुमानित है: नाम आवाज़ के पहले 70% हिस्से में
-                    val shown = voice.progress >= 0.02f + i * 0.085f
-                    val p by animateFloatAsState(if (shown) 1f else 0f, tween(450), label = f.label)
-                    val a = Math.toRadians(f.angle)
-                    Column(
-                        modifier = Modifier
-                            .offset(
-                                x = (128 * p * cos(a)).toFloat().dp,
-                                y = (128 * p * sin(a)).toFloat().dp
-                            )
-                            .width(88.dp)
-                            .alpha(p),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
+                if (isFeatures) {
+                    introFeatures.forEachIndexed { i, f ->
+                        // समय अनुमानित है: नाम आवाज़ के पहले 70% हिस्से में
+                        val shown = voice.progress >= 0.02f + i * 0.085f
+                        val p by animateFloatAsState(if (shown) 1f else 0f, tween(450), label = f.label)
+                        val a = Math.toRadians(f.angle)
+                        Column(
                             modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .background(Brush.radialGradient(listOf(Color(0xFF5A1FE0), Color(0xFF16004D))))
-                                .border(2.dp, Brush.linearGradient(listOf(OnboardPink, OnboardBlue)), CircleShape),
-                            contentAlignment = Alignment.Center
+                                .offset(
+                                    x = (128 * p * cos(a)).toFloat().dp,
+                                    y = (128 * p * sin(a)).toFloat().dp
+                                )
+                                .width(88.dp)
+                                .alpha(p),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(f.icon, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.radialGradient(listOf(Color(0xFF6D2BF0), OnboardPurple)))
+                                    .border(2.dp, Brush.linearGradient(listOf(OnboardPink, OnboardBlue)), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(f.icon, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                            }
+                            Text(f.label, color = OnboardLavender, fontSize = 12.sp, maxLines = 1, fontWeight = FontWeight.Bold)
                         }
-                        Text(f.label, color = Color.White, fontSize = 12.sp, maxLines = 1, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-        }
-        Box(
-            Modifier.fillMaxWidth().height(100.dp).alpha(captionAlpha),
-            contentAlignment = Alignment.Center
-        ) {
-            val progress = if (isFeatures) (voice.progress - 0.72f) / 0.22f else voice.progress * 1.2f
-            OnboardCaption(introPages[page].caption, progress)
-        }
-        Spacer(Modifier.weight(1f))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { replay++ }) {
-                Icon(Icons.Filled.Refresh, "Replay", tint = Color.White)
-            }
-            Button(
-                onClick = { next() },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7A1FF0))
+            Box(
+                Modifier.fillMaxWidth().height(100.dp).alpha(captionAlpha),
+                contentAlignment = Alignment.Center
             ) {
-                Text("Next", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                val progress = if (isFeatures) (voice.progress - 0.72f) / 0.22f else voice.progress * 1.2f
+                OnboardCaption(introPages[page].caption, progress)
+            }
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { replay++ }) {
+                    Icon(Icons.Filled.Refresh, "Replay", tint = OnboardLavender)
+                }
+                Button(
+                    onClick = { next() },
+                    colors = ButtonDefaults.buttonColors(containerColor = OnboardPurple)
+                ) {
+                    Text("Next", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
