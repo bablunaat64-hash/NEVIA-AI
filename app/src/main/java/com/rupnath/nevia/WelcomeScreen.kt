@@ -36,17 +36,17 @@ fun WelcomeScreen(onDone: () -> Unit) {
     val res = context.resources.getIdentifier("onboard_welcome", "raw", context.packageName)
     if (res != 0) rememberOnboardVoice(res, muted, replay)
 
-    val glow = TextStyle(shadow = Shadow(OnboardPurple, Offset.Zero, 28f))
+    val glow = TextStyle(shadow = Shadow(OnboardPink.copy(alpha = 0.5f), Offset.Zero, 20f))
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    OnboardBackground {
         // नीचे चमकता planet
         Canvas(Modifier.fillMaxSize()) {
             val radius = size.width * 1.3f
             val center = Offset(size.width / 2f, size.height * 0.74f + radius)
-            drawCircle(OnboardPurple, radius, center, alpha = 0.12f, style = Stroke(70.dp.toPx()))
-            drawCircle(OnboardBlue, radius, center, alpha = 0.25f, style = Stroke(32.dp.toPx()))
-            drawCircle(OnboardBlue, radius, center, alpha = 0.6f, style = Stroke(12.dp.toPx()))
-            drawCircle(Color.White, radius, center, style = Stroke(2.dp.toPx()))
+            drawCircle(OnboardPink, radius, center, alpha = 0.10f, style = Stroke(70.dp.toPx()))
+            drawCircle(OnboardPurple, radius, center, alpha = 0.18f, style = Stroke(32.dp.toPx()))
+            drawCircle(OnboardBlue, radius, center, alpha = 0.45f, style = Stroke(12.dp.toPx()))
+            drawCircle(OnboardPurple, radius, center, style = Stroke(2.dp.toPx()))
         }
 
         Column(
@@ -57,7 +57,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
                 WelcomeMute(muted) { muted = !muted }
             }
             Spacer(Modifier.weight(0.5f))
-            Text("NEVIA AI", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Bold, style = glow)
+            Text("NEVIA AI", color = OnboardPurple, fontSize = 48.sp, fontWeight = FontWeight.Bold, style = glow)
             Spacer(Modifier.height(12.dp))
             Text(
                 "Your AI companion &\npersonal assistant.",
@@ -72,14 +72,13 @@ fun WelcomeScreen(onDone: () -> Unit) {
                 color = OnboardLavender,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                style = glow
+                textAlign = TextAlign.Center
             )
             Spacer(Modifier.weight(1f))
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(30.dp))
-                    .background(Brush.horizontalGradient(listOf(OnboardPurple, Color(0xFF4B00E0))))
+                    .background(Brush.horizontalGradient(listOf(OnboardPink, OnboardPurple)))
                     .clickable(onClick = onDone)
                     .padding(horizontal = 56.dp, vertical = 16.dp)
             ) {
@@ -90,7 +89,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
                     modifier = Modifier.size(48.dp).clickable { replay++ },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("↺", color = Color.White, fontSize = 32.sp)
+                    Text("↺", color = OnboardLavender, fontSize = 32.sp)
                 }
             }
         }
@@ -115,14 +114,14 @@ private fun WelcomeMute(muted: Boolean, onClick: () -> Unit) {
                 lineTo(w * 0.05f, h * 0.65f)
                 close()
             }
-            drawPath(speaker, Color.White)
+            drawPath(speaker, OnboardLavender)
             val line = 2.5.dp.toPx()
             if (muted) {
-                drawLine(Color.White, Offset(w * 0.65f, h * 0.35f), Offset(w * 0.95f, h * 0.65f), line, StrokeCap.Round)
-                drawLine(Color.White, Offset(w * 0.95f, h * 0.35f), Offset(w * 0.65f, h * 0.65f), line, StrokeCap.Round)
+                drawLine(OnboardLavender, Offset(w * 0.65f, h * 0.35f), Offset(w * 0.95f, h * 0.65f), line, StrokeCap.Round)
+                drawLine(OnboardLavender, Offset(w * 0.95f, h * 0.35f), Offset(w * 0.65f, h * 0.65f), line, StrokeCap.Round)
             } else {
                 drawArc(
-                    Color.White, -45f, 90f, false,
+                    OnboardLavender, -45f, 90f, false,
                     topLeft = Offset(w * 0.3f, h * 0.2f),
                     size = Size(w * 0.6f, h * 0.6f),
                     style = Stroke(line, cap = StrokeCap.Round)
