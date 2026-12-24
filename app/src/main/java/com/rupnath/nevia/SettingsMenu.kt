@@ -3,13 +3,15 @@ package com.rupnath.nevia
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Icon
@@ -23,21 +25,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-// menu में नई चीज़ जोड़नी हो तो इस list में जोड़ें
-private class Setting(val id: String, val title: String, val about: String, val icon: ImageVector)
+private class MenuEntry(val id: String, val title: String, val about: String, val icon: ImageVector)
 
-private val settings = listOf(
-    Setting("key", "API Key", "Gemini key डालें या बदलें", Icons.Rounded.VpnKey),
-    Setting("voice", "आवाज़", "NEVIA की आवाज़ चुनें", Icons.Rounded.RecordVoiceOver),
-    Setting("permissions", "Permissions", "Phone की इजाज़तें", Icons.Rounded.Security)
+// menu में नई चीज़ जोड़नी हो तो इस list में जोड़ें
+private val menuEntries = listOf(
+    MenuEntry("key", "API Key", "Gemini key डालें या बदलें", Icons.Rounded.VpnKey),
+    MenuEntry("voice", "आवाज़", "NEVIA की आवाज़ चुनें", Icons.Rounded.RecordVoiceOver),
+    MenuEntry("permissions", "Permissions", "Phone की इजाज़तें", Icons.Rounded.Security)
 )
 
-// चुना हुआ button गहरे बैंगनी रंग से भर जाता है
 @Composable
 fun SoftCard(selected: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
     val shape = RoundedCornerShape(22.dp)
@@ -59,6 +61,7 @@ fun SoftCard(selected: Boolean, onClick: () -> Unit, content: @Composable RowSco
 @Composable
 fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
     var picked by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
 
     BackHandler(enabled = open, onBack = onClose)
 
@@ -68,6 +71,11 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
         delay(180L)
         picked = null
         onPick(id)
+    }
+
+    val shown = menuEntries.filter {
+        query.isBlank() || it.title.contains(query, ignoreCase = true) ||
+            it.about.contains(query, ignoreCase = true)
     }
 
     AnimatedVisibility(visible = open, enter = fadeIn(), exit = fadeOut()) {
@@ -94,10 +102,39 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
         ) {
             Text("NEVIA", color = DeepPink, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
             Text("Your Intelligent Phone Companion", color = SoftText, fontSize = 13.sp)
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(20.dp))
+
+            // Search box
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color.White)
+                    .border(2.dp, CardBorder, RoundedCornerShape(22.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Search, "खोजें", tint = DeepPink, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = Plum, fontSize = 15.sp),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { field ->
+                        if (query.isEmpty()) {
+                            Text("Settings me dhundo", color = SoftText.copy(alpha = 0.6f), fontSize = 14.sp)
+                        }
+                        field()
+                    }
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+
             Text("SETTINGS", color = SoftText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
-            settings.forEach { item ->
+            shown.forEach { item ->
                 val on = picked == item.id
                 SoftCard(on, { picked = item.id }) {
                     Icon(item.icon, null, tint = if (on) Color.White else DeepPink, modifier = Modifier.size(26.dp))
