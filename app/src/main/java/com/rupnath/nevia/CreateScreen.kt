@@ -225,7 +225,7 @@ fun CreateScreen(onBack: () -> Unit) {
                 }
                 itemsIndexed(messages) { index, message ->
                     if (message.fromUser) {
-                        UserMessage(message)
+                        UserMessage(message, onEdit = { input = message.text })
                     } else {
                         AiMessage(
                             text = message.text,
