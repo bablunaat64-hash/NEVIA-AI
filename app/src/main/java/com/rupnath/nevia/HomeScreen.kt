@@ -38,12 +38,14 @@ fun HomeScreen(onKey: () -> Unit) {
     var showNotes by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
     var showPerms by remember { mutableStateOf(false) }
+    var showChat by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var attached by remember { mutableStateOf<NeviaFile?>(null) }
     val open: (String) -> Unit = {
         when (it) {
             "Files" -> showFiles = true
             "Create" -> showCreate = true
+            "Chat" -> showChat = true
             else -> soon(it)
         }
     }
@@ -211,6 +213,10 @@ fun HomeScreen(onKey: () -> Unit) {
     }
     if (showCreate) {
         CreateScreen(onBack = { showCreate = false })
+        return
+    }
+    if (showChat) {
+        ChatScreen(onBack = { showChat = false }, onKey = onKey)
         return
     }
     if (showNotes) {
