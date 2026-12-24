@@ -192,10 +192,16 @@ fun ChatBar(input: String, onChange: (String) -> Unit, onAttach: () -> Unit, onS
         Modifier.fillMaxWidth().height(58.dp).glass(29).padding(horizontal = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // + (Add) असली vector icon, हल्के lavender गोल बटन में
         Box(
-            Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onAttach),
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF))))
+                .border(1.5.dp, CardBorder, CircleShape)
+                .clickable(onClick = onAttach),
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Rounded.AttachFile, "Attach", tint = DeepPink) }
+        ) { Icon(Icons.Rounded.Add, "फ़ाइल जोड़ें", tint = DeepPink) }
         BasicTextField(
             value = input,
             onValueChange = onChange,
