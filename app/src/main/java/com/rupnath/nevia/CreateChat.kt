@@ -23,6 +23,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
@@ -42,6 +45,16 @@ private val sendFill = Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0x
 
 private fun timeText(time: Long): String =
     SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date(time))
+
+// जवाब के पीछे सफ़ेद परत, screen के एक किनारे से दूसरे किनारे तक
+private fun Modifier.answerSheet(): Modifier = drawBehind {
+    val side = 16.dp.toPx()
+    drawRect(
+        Color(0xFFFBFAFF),
+        topLeft = Offset(-side, 0f),
+        size = Size(size.width + side * 2, size.height)
+    )
+}
 
 // User का message: हमेशा दाईं तरफ़, एक ही box
 @Composable
@@ -90,7 +103,7 @@ fun UserMessage(message: CreateMessage) {
     }
 }
 
-// NEVIA का जवाब: बाईं तरफ़, बिना box के
+// NEVIA का जवाब: बाईं तरफ़, बिना border के
 @Composable
 fun AiMessage(
     text: String,
@@ -101,50 +114,52 @@ fun AiMessage(
     onRetry: (() -> Unit)? = null,
     card: @Composable () -> Unit = {}
 ) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(30.dp).background(
-                    Brush.verticalGradient(listOf(NeonPink, Color(0xFF5A18D0))), CircleShape
-                ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp))
-            }
-            Spacer(Modifier.width(8.dp))
-            Text("NEVIA AI", color = Plum, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-            if (typing && text.isEmpty()) {
-                Spacer(Modifier.width(10.dp))
-                TypingDots()
-            }
-        }
-        if (text.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            MarkdownText(text)
-        }
-        if (building) {
-            Spacer(Modifier.height(8.dp))
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().answerSheet().padding(vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Code बन रहा है", color = SoftText, fontSize = 13.sp)
+                Box(
+                    Modifier.size(30.dp).background(
+                        Brush.verticalGradient(listOf(NeonPink, Color(0xFF5A18D0))), CircleShape
+                    ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
                 Spacer(Modifier.width(8.dp))
-                TypingDots()
+                Text("NEVIA AI", color = Plum, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                if (typing && text.isEmpty()) {
+                    Spacer(Modifier.width(10.dp))
+                    TypingDots()
+                }
+            }
+            if (text.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                MarkdownText(text)
+            }
+            if (building) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Code बन रहा है", color = SoftText, fontSize = 13.sp)
+                    Spacer(Modifier.width(8.dp))
+                    TypingDots()
+                }
+            }
+            if (error.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(error, color = Color(0xFFC4282D), fontSize = 13.sp)
+                if (onRetry != null) {
+                    Text(
+                        "↻ दोबारा बनाएँ", color = DeepPink,
+                        fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClick = onRetry).padding(vertical = 8.dp)
+                    )
+                }
+            }
+            if (time != null) {
+                Text(timeText(time), color = SoftText, fontSize = 10.sp)
             }
         }
         card()
-        if (error.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Text(error, color = Color(0xFFC4282D), fontSize = 13.sp)
-            if (onRetry != null) {
-                Text(
-                    "↻ दोबारा बनाएँ", color = DeepPink,
-                    fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable(onClick = onRetry).padding(vertical = 8.dp)
-                )
-            }
-        }
-        if (time != null) {
-            Text(timeText(time), color = SoftText, fontSize = 10.sp)
-        }
     }
 }
 
