@@ -39,6 +39,11 @@ private object CreateState {
     var lastType = "image/jpeg"
 }
 
+// Live से आई website की बात यहाँ रखी जाती है
+object CreateRequest {
+    var pending: String? = null
+}
+
 private const val MAX_IMAGE = 4 * 1024 * 1024
 
 @Composable
@@ -105,6 +110,32 @@ fun CreateScreen(onBack: () -> Unit) {
         CreateState.version++
     }
 
+    // Live से आई नई website: पुरानी को Files में रखकर शुरू करते हैं
+    fun startFromLive(request: String) {
+        if (CreateState.busy) {
+            toast("पहली website अभी बन रही है, बाद में बोलिए")
+            return
+        }
+        val key = NeviaKey.load(context)
+        if (key == null) {
+            toast("पहले Gemini key डालें")
+            return
+        }
+        val old = NeviaCoder.files()
+        if (old.isNotEmpty()) {
+            val saved = old.count { NeviaFiles.save(context, it.key, it.value) != null }
+            if (saved < old.size) {
+                toast("पुरानी website save नहीं हुई, इसलिए नई शुरू नहीं की")
+                input = request
+                return
+            }
+            toast("पुरानी website Files में save हुई")
+            NeviaCoder.reset()
+        }
+        opened = null
+        start(key, request, null, "image/jpeg")
+    }
+
     fun send() {
         val request = input.trim()
         if (request.isEmpty() || CreateState.busy) return
@@ -163,6 +194,14 @@ fun CreateScreen(onBack: () -> Unit) {
         }
         val saved = files.count { NeviaFiles.save(context, it.key, it.value) != null }
         toast("$saved file Files में save हुई")
+    }
+
+    // Live से कोई बात आई हो तो अपने आप बनाना शुरू
+    LaunchedEffect(Unit) {
+        val asked = CreateRequest.pending ?: return@LaunchedEffect
+        CreateRequest.pending = null
+        NeviaCoder.load(context)
+        startFromLive(asked)
     }
 
     if (preview) {
