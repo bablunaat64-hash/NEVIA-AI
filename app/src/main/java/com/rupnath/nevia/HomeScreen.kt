@@ -36,6 +36,7 @@ fun HomeScreen(onKey: () -> Unit) {
     var showFiles by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
     var attached by remember { mutableStateOf<NeviaFile?>(null) }
     val open: (String) -> Unit = {
         when (it) {
@@ -234,7 +235,7 @@ fun HomeScreen(onKey: () -> Unit) {
         Column(
             Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)
         ) {
-            HomeHeader(onMenu = onKey, onBell = { showNotes = true })
+            HomeHeader(onMenu = { settingsOpen = true }, onBell = { showNotes = true })
             if (!typing) HomeGreeting()
             NeviaVisual(Modifier.fillMaxWidth().weight(1f), state)
             if (reply.isNotEmpty()) {
@@ -278,4 +279,16 @@ fun HomeScreen(onKey: () -> Unit) {
         }
         if (!typing) NeviaNavBar(onMic = { tapMic() }, liveOn = liveOn, onSoon = open)
     }
+
+    SettingsMenu(
+        open = settingsOpen,
+        onClose = { settingsOpen = false },
+        onPick = { id ->
+            settingsOpen = false
+            when (id) {
+                "key" -> onKey()
+                else -> soon(id)
+            }
+        }
+    )
 }
