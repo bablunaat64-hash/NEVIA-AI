@@ -15,7 +15,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object NeviaVoice {
-    private const val VOICE = "Kore"
     private const val URL_TTS =
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent"
     private const val DEFAULT_RATE = 24000
@@ -37,15 +36,45 @@ object NeviaVoice {
         stop()
         val id = current
         val cache = context.applicationContext.cacheDir
+        val voice = NeviaVoiceChoice.get(context)
 
         Thread {
             try {
-                val audio = download(apiKey, text)
+                val audio = download(apiKey, text, voice)
                 val file = File(cache, "nevia_voice_$id.wav")
                 file.writeBytes(audio)
                 main.post {
                     if (id == current) play(file, onStart, onDone, onError) else file.delete()
                 }
+            } catch (e: IOException) {
+                main.post { if (id == current) onError("Internet check कीजिए") }
+            } catch (e: Exception) {
+                main.post { if (id == current) onError(e.message ?: "आवाज़ नहीं बन पाई") }
+            }
+        }.start()
+    }
+
+    // आवाज़ का demo: एक बार बनता है, फिर phone में save रहता है
+    fun demo(
+        context: Context,
+        apiKey: String,
+        text: String,
+        voice: String,
+        onDone: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        stop()
+        val id = current
+        val file = File(context.applicationContext.cacheDir, "demo_$voice.wav")
+
+        Thread {
+            try {
+                if (!file.exists()) {
+                    val temp = File(file.path + ".$id")
+                    temp.writeBytes(download(apiKey, text, voice))
+                    temp.renameTo(file)
+                }
+                main.post { if (id == current) play(file, {}, onDone, onError, keep = true) }
             } catch (e: IOException) {
                 main.post { if (id == current) onError("Internet check कीजिए") }
             } catch (e: Exception) {
@@ -60,7 +89,7 @@ object NeviaVoice {
         player = null
     }
 
-    private fun download(apiKey: String, text: String): ByteArray {
+    private fun download(apiKey: String, text: String, voice: String): ByteArray {
         val part = JSONObject().put("text", text)
         val content = JSONObject()
             .put("role", "user")
@@ -69,7 +98,7 @@ object NeviaVoice {
             .put("responseModalities", JSONArray().put("AUDIO"))
             .put(
                 "speechConfig",
-                JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", VOICE)))
+                JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice)))
             )
         val body = JSONObject()
             .put("contents", JSONArray().put(content))
@@ -155,7 +184,8 @@ object NeviaVoice {
         file: File,
         onStart: () -> Unit,
         onDone: () -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        keep: Boolean = false
     ) {
         try {
             val media = MediaPlayer()
@@ -168,7 +198,7 @@ object NeviaVoice {
             )
             media.setDataSource(file.absolutePath)
             media.setOnCompletionListener {
-                file.delete()
+                if (!keep) file.delete()
                 stop()
                 onDone()
             }
