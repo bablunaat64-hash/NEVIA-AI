@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Accessibility
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
@@ -37,7 +38,8 @@ private class MenuEntry(val id: String, val title: String, val about: String, va
 private val menuEntries = listOf(
     MenuEntry("key", "API Key", "Gemini key डालें या बदलें", Icons.Rounded.VpnKey),
     MenuEntry("voice", "आवाज़", "NEVIA की आवाज़ चुनें", Icons.Rounded.RecordVoiceOver),
-    MenuEntry("permissions", "Permissions", "Phone की इजाज़तें", Icons.Rounded.Security)
+    MenuEntry("permissions", "Permissions", "Phone की इजाज़तें", Icons.Rounded.Security),
+    MenuEntry("advanced", "एडवांस परमिशन", "Accessibility, battery और बाकी खास इजाज़तें", Icons.Rounded.Accessibility)
 )
 
 @Composable
