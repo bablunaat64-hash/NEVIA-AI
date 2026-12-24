@@ -86,6 +86,20 @@ object NeviaBrain {
         store?.edit()?.remove("history")?.apply()
     }
 
+    // आख़िरी NEVIA जवाब और उसका सवाल हटाता है, ताकि "दोबारा बनाएँ" उसे नए सिरे से भेज सके
+    fun dropLastReply(): String? {
+        if (history.size < 2) return null
+        if (history.last().first != "model") return null
+        history.removeAt(history.size - 1)
+        val question = history.removeAt(history.size - 1).second
+        val saved = JSONArray()
+        history.forEach {
+            saved.put(JSONObject().put("role", it.first).put("text", it.second))
+        }
+        store?.edit()?.putString("history", saved.toString())?.apply()
+        return question
+    }
+
     private fun remember(question: String, reply: String) {
         history.add("user" to question)
         history.add("model" to reply)
