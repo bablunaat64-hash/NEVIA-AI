@@ -58,8 +58,12 @@ object NeviaBrain {
     private const val MAX_PHOTO = 25 * 1024 * 1024
     private const val SEND_PHOTO = 4 * 1024 * 1024
 
+    // chat में save होने वाली फ़ोटो का छोटा version (बातचीत की file छोटी रहे)
+    private const val SAVE_PHOTO_SIDE = 512
+
     private val main = Handler(Looper.getMainLooper())
-    private val history = mutableListOf<Pair<String, String>>()
+    // हर item: role, text, और (अगर फ़ोटो हो) उसका छोटा Base64 JPEG, नहीं तो ""
+    private val history = mutableListOf<Triple<String, String, String>>()
     private var store: SharedPreferences? = null
     private var generation = 0
 
@@ -73,7 +77,13 @@ object NeviaBrain {
             val saved = JSONArray(prefs.getString("history", null) ?: "[]")
             for (i in 0 until saved.length()) {
                 val item = saved.getJSONObject(i)
-                history.add(item.getString("role") to item.getString("text"))
+                history.add(
+                    Triple(
+                        item.getString("role"),
+                        item.getString("text"),
+                        item.optString("photo", "")
+                    )
+                )
             }
         } catch (e: JSONException) {
             history.clear()
@@ -86,31 +96,60 @@ object NeviaBrain {
         store?.edit()?.remove("history")?.apply()
     }
 
+    private fun save() {
+        val saved = JSONArray()
+        history.forEach {
+            val item = JSONObject().put("role", it.first).put("text", it.second)
+            if (it.third.isNotEmpty()) item.put("photo", it.third)
+            saved.put(item)
+        }
+        store?.edit()?.putString("history", saved.toString())?.apply()
+    }
+
     // आख़िरी NEVIA जवाब और उसका सवाल हटाता है, ताकि "दोबारा बनाएँ" उसे नए सिरे से भेज सके
     fun dropLastReply(): String? {
         if (history.size < 2) return null
         if (history.last().first != "model") return null
         history.removeAt(history.size - 1)
         val question = history.removeAt(history.size - 1).second
-        val saved = JSONArray()
-        history.forEach {
-            saved.put(JSONObject().put("role", it.first).put("text", it.second))
-        }
-        store?.edit()?.putString("history", saved.toString())?.apply()
+        save()
         return question
     }
 
-    private fun remember(question: String, reply: String) {
-        history.add("user" to question)
-        history.add("model" to reply)
+    private fun remember(question: String, reply: String, photo: String = "") {
+        history.add(Triple("user", question, photo))
+        history.add(Triple("model", reply, ""))
         while (history.size > KEEP) history.removeAt(0)
-
-        val saved = JSONArray()
-        history.forEach {
-            saved.put(JSONObject().put("role", it.first).put("text", it.second))
-        }
-        store?.edit()?.putString("history", saved.toString())?.apply()
+        save()
     }
+
+    // chat में दिखाने के लिए फ़ोटो का छोटा JPEG Base64
+    fun thumbFrom(data: String): String {
+        return try {
+            val bytes = Base64.decode(data, Base64.NO_WRAP)
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            var sample = 1
+            while (maxOf(options.outWidth, options.outHeight) / sample > SAVE_PHOTO_SIDE * 2) sample *= 2
+            options.inJustDecodeBounds = false
+            options.inSampleSize = sample
+            val picture = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                ?: return ""
+            val out = ByteArrayOutputStream()
+            picture.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    // chat की बातचीत में फ़ोटो का thumbnail (Base64) पढ़ने के लिए
+    fun photoAt(index: Int): String {
+        return history.getOrNull(index)?.third ?: ""
+    }
+
+    // बातचीत की हर item की फ़ोटो (खाली string = फ़ोटो नहीं)
+    fun photos(): List<String> = history.map { it.third }
 
     fun readFile(
         context: Context,
@@ -193,8 +232,10 @@ object NeviaBrain {
         file: NeviaFile? = null,
         onPiece: (String) -> Unit = {}
     ) {
-        val past = history.takeLast(10)
+        val past = history.takeLast(10).map { it.first to it.second }
         val started = generation
+        // फ़ोटो का छोटा version chat में save होगा
+        val thumb = if (file != null && file.mime.startsWith("image/")) thumbFrom(file.data) else ""
 
         Thread {
             try {
@@ -220,7 +261,7 @@ object NeviaBrain {
 
                 main.post {
                     val asked = if (file == null) question else "$question [फ़ाइल: ${file.name}]"
-                    if (started == generation) remember(asked, reply)
+                    if (started == generation) remember(asked, reply, thumb)
                     onReply(reply + sources)
                 }
             } catch (e: IOException) {
