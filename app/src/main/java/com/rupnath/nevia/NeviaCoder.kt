@@ -8,32 +8,55 @@ import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
-// Create section का दिमाग। Project की files यहाँ याद रहती हैं।
+// Create की बातचीत का एक message
+data class CreateMessage(
+    val fromUser: Boolean,
+    val text: String,
+    val time: Long = System.currentTimeMillis(),
+    val files: List<String> = emptyList(),   // भरी हो तो Result Card दिखेगा
+    val features: List<String> = emptyList(),
+    val error: String = ""                   // भरा हो तो "दोबारा बनाएँ"
+)
+
+// Create section का दिमाग। Project की files और बातचीत यहाँ याद रहती हैं।
 object NeviaCoder {
-    private const val BASE =
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-
     private const val RULES =
-        "You are NEVIA's coding assistant. Build or fix websites and Android apps " +
-            "as the user asks. Return only the files you create or change, each with its " +
-            "complete content. Never shorten code with placeholders. Do not touch " +
-            "unrelated code. For websites use flat file names such as index.html, " +
-            "style.css and script.js. Never put API keys or passwords in code. " +
-            "In note, explain briefly in simple Hindi what you did and anything unfinished."
+        "You are NEVIA's coding assistant. You build or fix websites and Android apps, " +
+            "and answer questions about them. Always reply in simple Hindi unless the " +
+            "user asks for another language.\n" +
+            "If the user only asks a question, answer it in normal Markdown and do not " +
+            "output any file block.\n" +
+            "If the user asks you to build or change something, first write one or two " +
+            "short sentences, then output every file you create or change, complete, " +
+            "in exactly this format without code fences:\n" +
+            "<<<FILE index.html>>>\n(full file content)\n<<<END>>>\n" +
+            "After the files, list up to 4 main features, one short line each:\n" +
+            "<<<FEATURES>>>\nHero Section\n<<<END>>>\n" +
+            "Never shorten code with placeholders. Do not touch unrelated code. For " +
+            "websites use flat file names such as index.html, style.css and script.js. " +
+            "Never put API keys or passwords in code. Mention anything unfinished."
+
+    private class Reply(
+        val text: String,
+        val files: Map<String, String>,
+        val features: List<String>,
+        val building: Boolean,
+        val open: Boolean
+    )
 
     private val main = Handler(Looper.getMainLooper())
     private val project = linkedMapOf<String, String>()
     private val requests = mutableListOf<String>()
+    private val chat = mutableListOf<CreateMessage>()
     private var store: SharedPreferences? = null
-    private var generation = 0
+    @Volatile private var generation = 0
 
     fun files(): Map<String, String> = LinkedHashMap(project)
 
     fun history(): List<String> = requests.toList()
+
+    fun messages(): List<CreateMessage> = chat.toList()
 
     // app खुलने पर पिछला project वापस लाता है
     fun load(context: Context) {
@@ -50,11 +73,32 @@ object NeviaCoder {
             }
             val asked = saved.getJSONArray("requests")
             for (i in 0 until asked.length()) requests.add(asked.getString(i))
+
+            val talk = saved.optJSONArray("chat")
+            if (talk == null) {
+                requests.forEach { chat.add(CreateMessage(true, it)) }
+            } else {
+                for (i in 0 until talk.length()) {
+                    val m = talk.getJSONObject(i)
+                    chat.add(
+                        CreateMessage(
+                            m.getBoolean("user"), m.getString("text"), m.getLong("time"),
+                            strings(m.optJSONArray("files")),
+                            strings(m.optJSONArray("features")),
+                            m.optString("error")
+                        )
+                    )
+                }
+            }
         } catch (e: JSONException) {
             project.clear()
             requests.clear()
+            chat.clear()
         }
     }
+
+    private fun strings(array: JSONArray?): List<String> =
+        List(array?.length() ?: 0) { array!!.getString(it) }
 
     private fun keep() {
         val files = JSONArray()
@@ -63,7 +107,17 @@ object NeviaCoder {
         }
         val asked = JSONArray()
         requests.takeLast(10).forEach { asked.put(it) }
-        val saved = JSONObject().put("files", files).put("requests", asked)
+        val talk = JSONArray()
+        chat.takeLast(40).forEach {
+            talk.put(
+                JSONObject()
+                    .put("user", it.fromUser).put("text", it.text).put("time", it.time)
+                    .put("files", JSONArray(it.files))
+                    .put("features", JSONArray(it.features))
+                    .put("error", it.error)
+            )
+        }
+        val saved = JSONObject().put("files", files).put("requests", asked).put("chat", talk)
         store?.edit()?.putString("project", saved.toString())?.apply()
     }
 
@@ -71,9 +125,77 @@ object NeviaCoder {
         generation++
         project.clear()
         requests.clear()
+        chat.clear()
         store?.edit()?.remove("project")?.apply()
     }
 
+    // अधूरा जवाब और उसका सवाल हटाकर सवाल लौटाता है
+    fun dropFailed(): String? {
+        if (chat.lastOrNull()?.error.isNullOrEmpty()) return null
+        chat.removeAt(chat.lastIndex)
+        val question = chat.lastOrNull()?.takeIf { it.fromUser } ?: return null
+        chat.removeAt(chat.lastIndex)
+        keep()
+        return question.text
+    }
+
+    fun send(
+        apiKey: String,
+        instruction: String,
+        image: ByteArray?,
+        imageType: String,
+        onText: (text: String, building: Boolean) -> Unit,
+        onDone: (CreateMessage) -> Unit,
+        onError: (CreateMessage) -> Unit
+    ) {
+        val body = body(instruction, image, imageType)
+        val started = generation
+        chat.add(CreateMessage(true, instruction))
+        keep()
+
+        fun finish(answer: CreateMessage, updates: Map<String, String>) {
+            main.post {
+                if (started != generation) return@post
+                if (updates.isNotEmpty()) {
+                    project.putAll(updates)
+                    requests.add(instruction)
+                }
+                chat.add(answer)
+                keep()
+                if (answer.error.isEmpty()) onDone(answer) else onError(answer)
+            }
+        }
+
+        Thread {
+            try {
+                val raw = NeviaStream.run(apiKey, body, { started != generation }) {
+                    val now = parse(it)
+                    main.post {
+                        if (started == generation) onText(now.text, now.building)
+                    }
+                }
+                val reply = parse(raw)
+                if (reply.open) throw NeviaStream.Failure("Code अधूरा आया", raw)
+                finish(
+                    CreateMessage(
+                        false, reply.text,
+                        files = reply.files.keys.toList(), features = reply.features
+                    ),
+                    reply.files
+                )
+            } catch (e: NeviaStream.Failure) {
+                // अधूरा code पुरानी files पर नहीं लिखते
+                finish(
+                    CreateMessage(false, parse(e.partial).text, error = e.message.orEmpty()),
+                    emptyMap()
+                )
+            } catch (e: Exception) {
+                finish(CreateMessage(false, "", error = "Code नहीं बन पाया"), emptyMap())
+            }
+        }.start()
+    }
+
+    // पुरानी CreateScreen के लिए, ताकि अभी build न टूटे
     fun ask(
         apiKey: String,
         instruction: String,
@@ -81,34 +203,49 @@ object NeviaCoder {
         imageType: String,
         onDone: (String) -> Unit,
         onError: (String) -> Unit
-    ) {
-        val body = body(instruction, image, imageType)
-        val started = generation
+    ) = send(
+        apiKey, instruction, image, imageType,
+        { _, _ -> }, { onDone(it.text) }, { onError(it.error) }
+    )
 
-        Thread {
-            try {
-                val result = askWithFallback(apiKey, body)
-                val changed = result.getJSONArray("files")
-                val updates = linkedMapOf<String, String>()
-                for (i in 0 until changed.length()) {
-                    val file = changed.getJSONObject(i)
-                    updates[file.getString("name")] = file.getString("content")
-                }
-                val note = result.optString("note")
-                main.post {
-                    if (started == generation) {
-                        project.putAll(updates)
-                        requests.add(instruction)
-                        keep()
+    // जवाब में से बातचीत, files और features अलग करता है
+    private fun parse(raw: String): Reply {
+        val text = StringBuilder()
+        val files = linkedMapOf<String, String>()
+        val features = mutableListOf<String>()
+        val block = StringBuilder()
+        var name: String? = null
+        var listing = false
+        var building = false
+        val lines = raw.split('\n')
+
+        lines.forEachIndexed { index, line ->
+            val t = line.trim()
+            val file = name
+            // आधा आया हुआ निशान screen पर नहीं दिखाते
+            val half = index == lines.lastIndex && t.startsWith("<") &&
+                ("<<<FILE ".startsWith(t) || "<<<FEATURES>>>".startsWith(t))
+            when {
+                file != null ->
+                    if (t == "<<<END>>>") {
+                        files[file] = block.toString()
+                        name = null
+                    } else block.append(line).append('\n')
+                listing ->
+                    if (t == "<<<END>>>") listing = false
+                    else if (t.isNotEmpty() && !t.startsWith("<")) {
+                        features.add(t.removePrefix("-").trim())
                     }
-                    onDone(note)
+                t.startsWith("<<<FILE ") -> {
+                    name = t.removePrefix("<<<FILE ").substringBefore(">>>").trim()
+                    block.clear()
+                    building = true
                 }
-            } catch (e: IOException) {
-                main.post { onError("Internet check कीजिए") }
-            } catch (e: Exception) {
-                main.post { onError(e.message ?: "Code नहीं बन पाया") }
+                t == "<<<FEATURES>>>" -> listing = true
+                !half -> text.append(line).append('\n')
             }
-        }.start()
+        }
+        return Reply(text.toString().trim(), files, features, building, name != null)
     }
 
     private fun text(value: String) = JSONObject().put("text", value)
@@ -116,14 +253,17 @@ object NeviaCoder {
     // हर बार पूरा project भेजते हैं, ताकि model बदलने पर भी संदर्भ रहे
     private fun body(instruction: String, image: ByteArray?, imageType: String): String {
         val prompt = StringBuilder()
-        if (requests.isNotEmpty()) {
-            prompt.append("Earlier requests:\n")
-            requests.takeLast(10).forEach { prompt.append("- ").append(it).append('\n') }
+        if (chat.isNotEmpty()) {
+            prompt.append("Earlier conversation:\n")
+            chat.takeLast(10).forEach {
+                prompt.append(if (it.fromUser) "User: " else "NEVIA: ")
+                    .append(it.text.take(1500)).append('\n')
+            }
         }
         project.forEach { (name, code) ->
             prompt.append("\n=== FILE: ").append(name).append(" ===\n").append(code).append('\n')
         }
-        prompt.append("\nNew request: ").append(instruction)
+        prompt.append("\nNew message: ").append(instruction)
 
         val parts = JSONArray().put(text(prompt.toString()))
         if (image != null) {
@@ -133,96 +273,12 @@ object NeviaCoder {
             parts.put(JSONObject().put("inlineData", data))
         }
 
-        val string = JSONObject().put("type", "STRING")
-        val file = JSONObject()
-            .put("type", "OBJECT")
-            .put("properties", JSONObject().put("name", string).put("content", string))
-            .put("required", JSONArray().put("name").put("content"))
-        val schema = JSONObject()
-            .put("type", "OBJECT")
-            .put(
-                "properties",
-                JSONObject()
-                    .put("note", string)
-                    .put("files", JSONObject().put("type", "ARRAY").put("items", file))
-            )
-            .put("required", JSONArray().put("note").put("files"))
-
         return JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(text(RULES))))
             .put(
                 "contents",
                 JSONArray().put(JSONObject().put("role", "user").put("parts", parts))
             )
-            .put(
-                "generationConfig",
-                JSONObject()
-                    .put("responseMimeType", "application/json")
-                    .put("responseSchema", schema)
-            )
             .toString()
-    }
-
-    private class ApiError(val code: Int, val detail: String) : Exception()
-
-    private fun askWithFallback(apiKey: String, body: String): JSONObject {
-        var problem = "Free limit पूरी हो गई, थोड़ी देर बाद कोशिश करें"
-        var networkFailures = 0
-
-        for (model in NeviaModels.ready(NeviaModels.SMART)) {
-            try {
-                return request(model, apiKey, body)
-            } catch (e: ApiError) {
-                if (e.code == 401 || e.code == 403 || e.detail.contains("API_KEY_INVALID")) {
-                    throw IllegalStateException("Key में दिक्कत है (${e.code})")
-                }
-                when (e.code) {
-                    429 -> NeviaModels.rest(model, if (e.detail.contains("PerDay")) 3600 else 60)
-                    404 -> NeviaModels.rest(model, 21600)
-                    in 500..599 -> NeviaModels.rest(model, 30)
-                }
-                if (e.code != 429) problem = "Gemini से जवाब नहीं आया (${e.code})"
-            } catch (e: IOException) {
-                if (++networkFailures >= 2) throw e
-                problem = "Internet check कीजिए"
-            } catch (e: JSONException) {
-                problem = "Gemini का जवाब समझ नहीं आया"
-            }
-        }
-        throw IllegalStateException(problem)
-    }
-
-    private fun request(model: String, apiKey: String, body: String): JSONObject {
-        val connection = URL("$BASE$model:generateContent").openConnection() as HttpURLConnection
-        try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = 15000
-            connection.readTimeout = 180000
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("x-goog-api-key", apiKey)
-            connection.outputStream.use { it.write(body.toByteArray()) }
-
-            val code = connection.responseCode
-            if (code != 200) {
-                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }
-                throw ApiError(code, detail.orEmpty())
-            }
-
-            val response = connection.inputStream.bufferedReader().use { it.readText() }
-            val candidate = JSONObject(response).getJSONArray("candidates").getJSONObject(0)
-            if (candidate.optString("finishReason") == "MAX_TOKENS") {
-                throw IllegalStateException("काम बहुत बड़ा है, छोटे हिस्से में बताइए")
-            }
-            val parts = candidate.getJSONObject("content").getJSONArray("parts")
-            val answer = StringBuilder()
-            for (i in 0 until parts.length()) {
-                val part = parts.getJSONObject(i)
-                if (!part.optBoolean("thought")) answer.append(part.optString("text"))
-            }
-            return JSONObject(answer.toString())
-        } finally {
-            connection.disconnect()
-        }
     }
 }
