@@ -11,7 +11,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
@@ -164,7 +164,32 @@ fun InfoRow() {
 }
 
 @Composable
-fun ChatBar(input: String, onChange: (String) -> Unit, onAttach: () -> Unit, onSend: () -> Unit) {
+fun ChatBar(
+    input: String,
+    onChange: (String) -> Unit,
+    onAttach: () -> Unit,
+    onSend: () -> Unit,
+    onMic: () -> Unit = {}
+) {
+    var listening by remember { mutableStateOf(false) }
+
+    if (listening) {
+        VoiceBar(
+            startText = input,
+            onStop = {
+                onChange(it)
+                listening = false
+            },
+            onCancel = { listening = false },
+            onSend = {
+                onChange(it)
+                listening = false
+                onSend()
+            }
+        )
+        return
+    }
+
     Row(
         Modifier.fillMaxWidth().height(58.dp).glass(29).padding(horizontal = 7.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -194,6 +219,14 @@ fun ChatBar(input: String, onChange: (String) -> Unit, onAttach: () -> Unit, onS
                 field()
             }
         )
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).clickable {
+                onMic()
+                listening = true
+            },
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Rounded.Mic, "बोलें", tint = DeepPink, modifier = Modifier.size(22.dp)) }
+        Spacer(Modifier.width(4.dp))
         Box(
             Modifier.size(46.dp).clip(CircleShape).background(purple).clickable(onClick = onSend),
             contentAlignment = Alignment.Center
