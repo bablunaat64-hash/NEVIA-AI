@@ -1,10 +1,15 @@
 package com.rupnath.nevia
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.speech.RecognizerIntent
 import android.util.Base64
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +30,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
@@ -131,6 +137,34 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     }
     DisposableEffect(Unit) {
         onDispose { NeviaVoice.stop() }
+    }
+
+    // बोली हुई बात box में लिखते हैं
+    val voice = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (!spoken.isNullOrBlank()) {
+                input = if (input.isBlank()) spoken else "$input $spoken"
+            }
+        }
+    }
+
+    fun listen() {
+        NeviaVoice.stop()
+        playing = false
+        errorText = ""
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+        try {
+            voice.launch(intent)
+        } catch (e: Exception) {
+            errorText = "इस phone में voice input नहीं मिला"
+        }
     }
 
     // फ़ोटो, फ़ाइल या कैमरे से आई चीज़ यहाँ लगती है
@@ -367,6 +401,14 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                         field()
                     }
                 )
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable { listen() },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Rounded.Mic, "बोलें", tint = DeepPink, modifier = Modifier.size(22.dp)) }
+                Spacer(Modifier.width(4.dp))
                 Box(
                     Modifier
                         .size(46.dp)
