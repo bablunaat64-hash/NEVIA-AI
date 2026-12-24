@@ -1,15 +1,10 @@
 package com.rupnath.nevia
 
-import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.speech.RecognizerIntent
 import android.util.Base64
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,6 +103,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var messages by remember { mutableStateOf(readChat(context)) }
     var input by remember { mutableStateOf("") }
+    var listening by remember { mutableStateOf(false) }
     var attached by remember { mutableStateOf<NeviaFile?>(null) }
     var attachOpen by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<String?>(null) }
@@ -130,6 +126,8 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     BackHandler {
         if (fullPhoto != null) {
             fullPhoto = null
+        } else if (listening) {
+            listening = false
         } else {
             NeviaVoice.stop()
             onBack()
@@ -137,34 +135,6 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     }
     DisposableEffect(Unit) {
         onDispose { NeviaVoice.stop() }
-    }
-
-    // बोली हुई बात box में लिखते हैं
-    val voice = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
-            if (!spoken.isNullOrBlank()) {
-                input = if (input.isBlank()) spoken else "$input $spoken"
-            }
-        }
-    }
-
-    fun listen() {
-        NeviaVoice.stop()
-        playing = false
-        errorText = ""
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-        try {
-            voice.launch(intent)
-        } catch (e: Exception) {
-            errorText = "इस phone में voice input नहीं मिला"
-        }
     }
 
     // फ़ोटो, फ़ाइल या कैमरे से आई चीज़ यहाँ लगती है
@@ -372,52 +342,73 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                 onClose = { attachOpen = false },
                 onPicked = { attachFile(it) }
             )
-            Row(
-                Modifier.fillMaxWidth().height(58.dp).glass(29).padding(horizontal = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // + (Add) बटन, छोटा menu खोलता है
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF))))
-                        .border(1.5.dp, CardBorder, CircleShape)
-                        .clickable { attachOpen = true },
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Rounded.Add, "फ़ाइल जोड़ें", tint = DeepPink) }
-                BasicTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = Plum, fontSize = 15.sp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { send() }),
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                    decorationBox = { field ->
-                        if (input.isEmpty()) {
-                            Text("NEVIA से कुछ भी पूछिए...", color = SoftText, fontSize = 14.sp, maxLines = 1)
-                        }
-                        field()
+            if (listening) {
+                VoiceBar(
+                    startText = input,
+                    onStop = {
+                        input = it
+                        listening = false
+                    },
+                    onCancel = { listening = false },
+                    onSend = {
+                        input = it
+                        listening = false
+                        send()
                     }
                 )
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .clickable { listen() },
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Rounded.Mic, "बोलें", tint = DeepPink, modifier = Modifier.size(22.dp)) }
-                Spacer(Modifier.width(4.dp))
-                Box(
-                    Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8))))
-                        .clickable { send() },
-                    contentAlignment = Alignment.Center
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().height(58.dp).glass(29).padding(horizontal = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, "भेजें", tint = Color.White)
+                    // + (Add) बटन, छोटा menu खोलता है
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF))))
+                            .border(1.5.dp, CardBorder, CircleShape)
+                            .clickable { attachOpen = true },
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Rounded.Add, "फ़ाइल जोड़ें", tint = DeepPink) }
+                    BasicTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = Plum, fontSize = 15.sp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { send() }),
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                        decorationBox = { field ->
+                            if (input.isEmpty()) {
+                                Text("NEVIA से कुछ भी पूछिए...", color = SoftText, fontSize = 14.sp, maxLines = 1)
+                            }
+                            field()
+                        }
+                    )
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                NeviaVoice.stop()
+                                playing = false
+                                errorText = ""
+                                listening = true
+                            },
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Rounded.Mic, "बोलें", tint = DeepPink, modifier = Modifier.size(22.dp)) }
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8))))
+                            .clickable { send() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Send, "भेजें", tint = Color.White)
+                    }
                 }
             }
         }
