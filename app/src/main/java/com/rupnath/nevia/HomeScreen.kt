@@ -5,15 +5,18 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -33,6 +36,7 @@ fun HomeScreen(onKey: () -> Unit) {
     var showFiles by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
+    var attached by remember { mutableStateOf<NeviaFile?>(null) }
     val open: (String) -> Unit = {
         when (it) {
             "Files" -> showFiles = true
@@ -87,6 +91,23 @@ fun HomeScreen(onKey: () -> Unit) {
         if (granted) startLive() else toast("Mic की permission के बिना सुन नहीं सकती")
     }
 
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            reply = "फ़ाइल खोल रही हूँ..."
+            NeviaBrain.readFile(
+                context,
+                uri,
+                onDone = {
+                    attached = it
+                    reply = "फ़ाइल लग गई, Boss। अब सवाल पूछिए।"
+                },
+                onError = { reply = it }
+            )
+        }
+    }
+
     fun tapMic() {
         when {
             liveOn -> {
@@ -117,8 +138,12 @@ fun HomeScreen(onKey: () -> Unit) {
     }
 
     fun send() {
-        val question = input.trim()
-        if (question.isEmpty()) return
+        val file = attached
+        var question = input.trim()
+        if (question.isEmpty()) {
+            if (file == null) return
+            question = "इस फ़ाइल में क्या है? आसान भाषा में बताइए।"
+        }
         input = ""
         stopAll()
         val id = turn
@@ -145,7 +170,8 @@ fun HomeScreen(onKey: () -> Unit) {
         }
 
         val key = NeviaKey.load(context)
-        val done = NeviaActions.run(context, question)
+        // फ़ाइल लगी हो तो सवाल फ़ाइल के बारे में है, phone command नहीं
+        val done = if (file == null) NeviaActions.run(context, question) else null
         if (done != null) {
             reply = done
             if (key != null) say(key, done, id)
@@ -167,7 +193,8 @@ fun HomeScreen(onKey: () -> Unit) {
                     state = NeviaState.Error
                 }
             },
-            searchKey = NeviaKey.load(context, "tavily")
+            searchKey = NeviaKey.load(context, "tavily"),
+            file = file
         )
     }
 
@@ -225,7 +252,28 @@ fun HomeScreen(onKey: () -> Unit) {
                 InfoRow()
                 Spacer(Modifier.height(12.dp))
             }
-            ChatBar(input, { input = it }, { soon("Attach") }, { send() })
+            attached?.let { file ->
+                Row(
+                    Modifier.fillMaxWidth().glass(20).padding(start = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(file.name, color = Plum, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text(
+                        "हटाएँ",
+                        color = Plum,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { attached = null }.padding(14.dp)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            ChatBar(
+                input,
+                { input = it },
+                { picker.launch(arrayOf("image/*", "application/pdf", "text/*")) },
+                { send() }
+            )
             Spacer(Modifier.height(8.dp))
         }
         if (!typing) NeviaNavBar(onMic = { tapMic() }, liveOn = liveOn, onSoon = open)
