@@ -1,5 +1,11 @@
 package com.rupnath.nevia
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -27,6 +33,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -109,7 +116,7 @@ fun UserMessage(message: CreateMessage, onEdit: () -> Unit = {}) {
     }
 }
 
-// NEVIA का जवाब: बाईं तरफ़ सफ़ेद bubble, नीचे Copy, पसंद, पसंद नहीं
+// NEVIA का जवाब: बाईं तरफ़ सफ़ेद bubble
 @Composable
 fun AiMessage(
     text: String,
@@ -118,6 +125,7 @@ fun AiMessage(
     building: Boolean = false,
     error: String = "",
     onRetry: (() -> Unit)? = null,
+    onRegenerate: (() -> Unit)? = null,
     card: @Composable () -> Unit = {}
 ) {
     val clipboard = LocalClipboardManager.current
@@ -140,11 +148,17 @@ fun AiMessage(
                 if (error.isNotEmpty()) {
                     Text(error, color = Color(0xFFC62828), fontSize = 13.sp)
                     if (onRetry != null) {
-                        Text(
-                            "↻ दोबारा बनाएँ", color = DeepPink,
-                            fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clickable(onClick = onRetry).padding(vertical = 8.dp)
-                        )
+                        Row(
+                            Modifier.clickable(onClick = onRetry).padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Refresh, null, tint = DeepPink, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                "दोबारा बनाएँ", color = DeepPink,
+                                fontSize = 14.sp, fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -162,6 +176,9 @@ fun AiMessage(
                     Icons.Rounded.ThumbDown, "पसंद नहीं",
                     tint = if (vote == -1) DeepPink else SoftText
                 ) { vote = if (vote == -1) 0 else -1 }
+                if (onRegenerate != null) {
+                    ActionIcon(Icons.Rounded.Refresh, "फिर से बनाओ", onClick = onRegenerate)
+                }
             }
         }
         card()
@@ -176,6 +193,31 @@ fun CreateInputBar(
     onAttach: () -> Unit,
     onSend: () -> Unit
 ) {
+    val context = LocalContext.current
+    val voice = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (!spoken.isNullOrBlank()) {
+                onChange(if (input.isBlank()) spoken else "$input $spoken")
+            }
+        }
+    }
+
+    fun listen() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+        try {
+            voice.launch(intent)
+        } catch (e: Exception) {
+            Toast.makeText(context, "इस phone में voice input नहीं मिला", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     Row(
         Modifier.fillMaxWidth().heightIn(min = 58.dp).glass(29)
             .padding(horizontal = 7.dp, vertical = 6.dp),
@@ -204,6 +246,12 @@ fun CreateInputBar(
                 field()
             }
         )
+        Box(
+            Modifier.size(40.dp).align(Alignment.CenterVertically)
+                .clip(CircleShape).clickable { listen() },
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Rounded.Mic, "बोलें", tint = DeepPink, modifier = Modifier.size(22.dp)) }
+        Spacer(Modifier.width(4.dp))
         Box(
             Modifier.size(46.dp).clip(CircleShape).background(purpleFill).clickable(onClick = onSend),
             contentAlignment = Alignment.Center
