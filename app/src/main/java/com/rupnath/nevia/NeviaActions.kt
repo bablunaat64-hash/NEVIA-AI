@@ -1,13 +1,16 @@
 package com.rupnath.nevia
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.provider.AlarmClock
+import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
 import android.view.KeyEvent
@@ -69,7 +72,7 @@ object NeviaActions {
 
                 has("battery", "बैटरी") -> battery(context)
 
-                has("call", "कॉल", "dial", "डायल") -> dial(context, text)
+                isCall(words) -> call(context, words)
 
                 has("open", "ओपन", "kholo", "खोलो", "khol", "खोल", "launch") ->
                     openApp(context, text)
@@ -83,6 +86,195 @@ object NeviaActions {
 
     private fun clean(value: String) =
         Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD).replace("\u093C", "")
+
+    private fun wordSet(list: String) = list.split(" ").map { clean(it) }.toSet()
+
+    private val callWords = wordSet("call कॉल dial डायल")
+    private val phoneWords = wordSet("phone फोन")
+    private val callVerbs = wordSet(
+        "lagao लगाओ laga लगा lagado लगादो karo करो kar कर milao मिलाओ mila मिला"
+    )
+    private val fillerWords = callWords + phoneWords + callVerbs + wordSet(
+        "ko को do दो de दे dijiye दीजिए please प्लीज़ to ka का ki की ke के par पर pe पे " +
+            "nevia नेविया mujhe मुझे my meri मेरी mere मेरे number नंबर zara ज़रा ek एक " +
+            "hey na ना ji जी"
+    )
+
+    private fun isCall(words: List<String>): Boolean {
+        if (words.any { it in wordSet("open ओपन kholo खोलो khol खोल band बंद silent साइलेंट") }) {
+            return false
+        }
+        val first = words.firstOrNull { it != "nevia" && it != clean("नेविया") }
+        val verb = words.any { it in callVerbs }
+        return (words.any { it in callWords } && (verb || first in callWords)) ||
+            (words.any { it in phoneWords } && verb)
+    }
+
+    private val numberWords: Map<String, String> = listOf(
+        "zero shunya शून्य जीरो ज़ीरो",
+        "one ek एक वन",
+        "two do दो टू",
+        "three teen तीन थ्री",
+        "four char chaar चार फोर",
+        "five paanch panch पांच पाँच फाइव",
+        "six chhe chhah che छह छे छः सिक्स",
+        "seven saat सात सेवन",
+        "eight aath आठ एट",
+        "nine nau नौ नाइन"
+    ).flatMapIndexed { digit, line ->
+        line.split(" ").map { clean(it) to digit.toString() }
+    }.toMap()
+
+    private fun spokenNumber(words: List<String>): String {
+        val number = StringBuilder()
+        var times = 1
+        words.forEachIndexed { i, word ->
+            // "लगा दो" वाला "दो" number नहीं है
+            val isDo = (word == "do" || word == clean("दो")) &&
+                i > 0 && words[i - 1] in callVerbs
+            val digits = word.mapNotNull {
+                val d = Character.digit(it, 10)
+                when {
+                    d >= 0 -> d.toString()
+                    it == '+' -> "+"
+                    else -> null
+                }
+            }.joinToString("")
+            val value = if (digits.isNotEmpty()) digits else if (isDo) null else numberWords[word]
+            when {
+                word == "double" || word == clean("डबल") -> times = 2
+                word == "triple" || word == clean("ट्रिपल") -> times = 3
+                value != null -> {
+                    repeat(times) { number.append(value) }
+                    times = 1
+                }
+            }
+        }
+        return number.toString()
+    }
+
+    private fun call(context: Context, words: List<String>): String? {
+        val number = spokenNumber(words)
+        if (number.length >= 3) return openDialer(context, number, number)
+
+        val query = words.filter { it !in fillerWords }
+        if (query.isEmpty()) return "किसे call लगाऊँ, Boss? नाम या number बताइए"
+
+        if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return "Contacts की permission चालू कीजिए, Boss"
+        }
+
+        val found = findContacts(context, query)
+        return when {
+            found.isEmpty() -> "इस नाम का contact नहीं मिला, Boss"
+            found.size == 1 -> openDialer(context, found[0].second, found[0].first)
+            else -> "कई contacts मिले: " +
+                found.take(4).joinToString(", ") { it.first } +
+                "। पूरा नाम बताइए"
+        }
+    }
+
+    private fun openDialer(context: Context, number: String, name: String): String {
+        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
+        return "$name dialer में खोल दिया, call button आप दबाइए"
+    }
+
+    private fun findContacts(context: Context, query: List<String>): List<Pair<String, String>> {
+        val phone = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        val columns = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        val all = mutableListOf<Pair<String, String>>()
+        context.contentResolver.query(
+            phone, columns, null, null,
+            ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY + " DESC"
+        )?.use {
+            while (it.moveToNext()) {
+                val name = it.getString(0) ?: continue
+                val num = it.getString(1) ?: continue
+                all.add(name to num)
+            }
+        }
+        val contacts = all.distinctBy { it.first.lowercase() }
+
+        val wanted = query.map { alias(it) }
+        val exact = contacts.filter { c -> nameWords(c.first).map { alias(it) } == wanted }
+        if (exact.isNotEmpty()) return exact
+
+        val part = contacts.filter { c ->
+            val names = nameWords(c.first).map { alias(it) }
+            wanted.all { it in names }
+        }
+        if (part.isNotEmpty()) return part
+
+        // आवाज़ से मिलता-जुलता नाम (हिंदी और English दोनों)
+        val keys = wanted.map { soundKey(it) }
+        return contacts.filter { c ->
+            val names = nameWords(c.first).map { soundKey(it) }
+            keys.all { it.isNotEmpty() && it in names }
+        }
+    }
+
+    private fun nameWords(name: String) =
+        clean(name).split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.isNotEmpty() }
+
+    private val aliases: Map<String, String> = listOf(
+        "मम्मी" to "mummy", "पापा" to "papa", "भैया" to "bhaiya", "भाई" to "bhai",
+        "दीदी" to "didi", "मामा" to "mama", "चाचा" to "chacha", "मॉम" to "mom",
+        "डैड" to "dad", "सर" to "sir"
+    ).associate { clean(it.first) to it.second }
+
+    private fun alias(word: String) = aliases[word] ?: word
+
+    private val consonants: Map<Char, String> = mapOf(
+        'क' to "k", 'ख' to "kh", 'ग' to "g", 'घ' to "gh", 'ङ' to "n",
+        'च' to "ch", 'छ' to "chh", 'ज' to "j", 'झ' to "jh", 'ञ' to "n",
+        'ट' to "t", 'ठ' to "th", 'ड' to "d", 'ढ' to "dh", 'ण' to "n",
+        'त' to "t", 'थ' to "th", 'द' to "d", 'ध' to "dh", 'न' to "n",
+        'प' to "p", 'फ' to "ph", 'ब' to "b", 'भ' to "bh", 'म' to "m",
+        'य' to "y", 'र' to "r", 'ल' to "l", 'व' to "v", 'श' to "sh",
+        'ष' to "sh", 'स' to "s", 'ह' to "h", 'ळ' to "l"
+    )
+    private val vowels: Map<Char, String> = mapOf(
+        'अ' to "a", 'आ' to "a", 'इ' to "i", 'ई' to "i", 'उ' to "u", 'ऊ' to "u",
+        'ऋ' to "ri", 'ए' to "e", 'ऐ' to "ai", 'ओ' to "o", 'औ' to "au", 'ऑ' to "o",
+        'ा' to "a", 'ि' to "i", 'ी' to "i", 'ु' to "u", 'ू' to "u", 'ृ' to "ri",
+        'े' to "e", 'ै' to "ai", 'ो' to "o", 'ौ' to "au", 'ॉ' to "o",
+        'ं' to "n", 'ँ' to "n"
+    )
+
+    private fun toLatin(word: String): String {
+        val out = StringBuilder()
+        word.forEachIndexed { i, c ->
+            val consonant = consonants[c]
+            when {
+                consonant != null -> {
+                    out.append(consonant)
+                    val next = word.getOrNull(i + 1)
+                    // मात्रा या हलंत न हो तो "a" जुड़ता है
+                    if (next == null || next !in "ािीुूृेैोौॉ्") out.append('a')
+                }
+                c in vowels -> out.append(vowels[c])
+                c != '्' -> out.append(c)
+            }
+        }
+        return out.toString()
+    }
+
+    private fun soundKey(word: String): String {
+        var s = toLatin(word)
+            .replace("ph", "f").replace("sh", "s").replace("th", "t").replace("dh", "d")
+            .replace("ck", "k").replace("w", "v").replace("z", "j").replace("q", "k")
+            .replace("nb", "mb").replace("np", "mp")
+        if (s.length > 1 && s.endsWith("y")) s = s.dropLast(1) + "i"
+        if (s.isEmpty()) return ""
+        val first = if (s[0] in "aeiou") 'a' else s[0]
+        val key = first + s.drop(1).filter { it !in "aeiou" }
+        return key.replace(Regex("(.)\\1+"), "$1")
+    }
 
     private fun torch(context: Context, on: Boolean): String {
         val camera = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -155,13 +347,6 @@ object NeviaActions {
         val manager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         val level = manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         return "Battery $level प्रतिशत है, Boss"
-    }
-
-    private fun dial(context: Context, text: String): String? {
-        val number = text.filter { it.isDigit() || it == '+' }
-        if (number.length < 3) return null
-        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
-        return "Number dialer में खोल दिया, call button आप दबाइए"
     }
 
     private fun openApp(context: Context, text: String): String? {
