@@ -71,7 +71,10 @@ class NeviaLive(
             "To make a website or app, tell the user to open the Create button at the bottom. " +
             "You are an AI, never claim to be human. " +
             "For phone tasks call phone_command, and say a task is done only if its result says so. " +
-            "To call a person by name, use phone_command directly, never ask for the number first. " +
+            "To call or message a person by name, use phone_command directly, " +
+            "never ask for the number first. " +
+            "If the user has not said what to write in a message, ask before calling phone_command. " +
+            "A message is only prepared; the user presses Send. " +
             "Do not call it for questions about how to do something."
         val instruction = JSONObject()
             .put("parts", JSONArray().put(JSONObject().put("text", prompt)))
@@ -90,8 +93,12 @@ class NeviaLive(
             "'open <app name>', 'open settings', 'open camera', 'torch on', 'torch off', " +
             "'volume badhao', 'volume kam', 'gaana play', 'gaana pause', 'gaana next', " +
             "'battery', 'call <digits>', 'call <contact name>', " +
+            "'message <contact name or digits>: <text>' for SMS, " +
+            "'whatsapp <contact name or digits>: <text>' for WhatsApp, " +
             "'timer <number> second|minute|ghante', " +
             "'alarm lagao <h:mm> subah|dopahar|shaam|raat'. " +
+            "In a message, only the part before the colon must be in Roman letters; " +
+            "write the text after it exactly in the user's own words and language. " +
             "If the alarm time of day is unclear, ask the user first."
         val phone = function(
             "phone_command", "Runs one action on the user's Android phone", "command", rules
