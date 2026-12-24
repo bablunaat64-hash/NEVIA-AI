@@ -59,6 +59,8 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     var messages by remember { mutableStateOf(readChat(context)) }
     var input by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<String?>(null) }
+    // जवाब जैसे-जैसे आ रहा है, उसका टुकड़ा-टुकड़ा जुड़ता रहता है
+    var streaming by remember { mutableStateOf<String?>(null) }
     var thinking by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -74,10 +76,11 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     val display = buildList {
         addAll(messages)
         pending?.let { add(ChatMsg(true, it)) }
-        if (thinking) add(ChatMsg(false, "सोच रही हूँ..."))
+        streaming?.let { if (it.isNotEmpty()) add(ChatMsg(false, it)) }
+        else if (thinking) add(ChatMsg(false, "सोच रही हूँ..."))
     }
 
-    LaunchedEffect(display.size) {
+    LaunchedEffect(display.size, streaming?.length) {
         if (display.isNotEmpty()) listState.animateScrollToItem(display.size - 1)
     }
 
@@ -92,6 +95,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         input = ""
         errorText = ""
         pending = question
+        streaming = null
         thinking = true
         NeviaBrain.ask(
             key,
@@ -100,16 +104,22 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                 // जवाब NeviaBrain में save हो चुका होता है, इसलिए दोबारा पढ़ते हैं
                 messages = readChat(context)
                 pending = null
+                streaming = null
                 thinking = false
             },
             onError = { msg ->
                 // सवाल वापस input में, ताकि दोबारा भेज सकें
                 input = question
                 pending = null
+                streaming = null
                 thinking = false
                 errorText = msg
             },
-            searchKey = NeviaKey.load(context, "tavily")
+            searchKey = NeviaKey.load(context, "tavily"),
+            onPiece = { piece ->
+                // पहला टुकड़ा आते ही "सोच रही हूँ" हट जाता है और लिखना शुरू होता है
+                streaming = (streaming ?: "") + piece
+            }
         )
     }
 
@@ -135,6 +145,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                 NeviaBrain.forget()
                 messages = emptyList()
                 pending = null
+                streaming = null
                 thinking = false
                 errorText = ""
             }
