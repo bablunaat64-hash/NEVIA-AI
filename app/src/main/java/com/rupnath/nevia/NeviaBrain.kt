@@ -106,6 +106,17 @@ object NeviaBrain {
         store?.edit()?.putString("history", saved.toString())?.apply()
     }
 
+    // Live बातचीत का लिखा text chat history में जोड़ता है
+    // role: "user" (आपकी आवाज़) या "model" (NEVIA की आवाज़)
+    fun addLive(role: String, text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val fixedRole = if (role == "user") "user" else "model"
+        history.add(Triple(fixedRole, clean, ""))
+        while (history.size > KEEP) history.removeAt(0)
+        save()
+    }
+
     // आख़िरी NEVIA जवाब और उसका सवाल हटाता है, ताकि "दोबारा बनाएँ" उसे नए सिरे से भेज सके
     fun dropLastReply(): String? {
         if (history.size < 2) return null
