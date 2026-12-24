@@ -1,6 +1,7 @@
 package com.rupnath.nevia
 
 import android.Manifest
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,6 +42,7 @@ fun HomeScreen(onKey: () -> Unit) {
     var showAdvPerms by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var attachOpen by remember { mutableStateOf(false) }
     var attached by remember { mutableStateOf<NeviaFile?>(null) }
     val open: (String) -> Unit = {
         when (it) {
@@ -99,21 +101,18 @@ fun HomeScreen(onKey: () -> Unit) {
         if (granted) startLive() else toast("Mic की permission के बिना सुन नहीं सकती")
     }
 
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            reply = "फ़ाइल खोल रही हूँ..."
-            NeviaBrain.readFile(
-                context,
-                uri,
-                onDone = {
-                    attached = it
-                    reply = "फ़ाइल लग गई, Boss। अब सवाल पूछिए।"
-                },
-                onError = { reply = it }
-            )
-        }
+    // फ़ोटो, फ़ाइल या कैमरे से आई चीज़ यहाँ लगती है
+    fun attachFile(uri: Uri) {
+        reply = "फ़ाइल खोल रही हूँ..."
+        NeviaBrain.readFile(
+            context,
+            uri,
+            onDone = {
+                attached = it
+                reply = "फ़ाइल लग गई, Boss। अब सवाल पूछिए।"
+            },
+            onError = { reply = it }
+        )
     }
 
     fun tapMic() {
@@ -292,12 +291,19 @@ fun HomeScreen(onKey: () -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
             }
-            ChatBar(
-                input,
-                { input = it },
-                { picker.launch(arrayOf("image/*", "application/pdf", "text/*")) },
-                { send() }
-            )
+            Box {
+                AttachMenu(
+                    open = attachOpen,
+                    onClose = { attachOpen = false },
+                    onPicked = { attachFile(it) }
+                )
+                ChatBar(
+                    input,
+                    { input = it },
+                    { attachOpen = true },
+                    { send() }
+                )
+            }
             Spacer(Modifier.height(8.dp))
         }
         if (!typing) NeviaNavBar(onMic = { tapMic() }, liveOn = liveOn, onSoon = open)
