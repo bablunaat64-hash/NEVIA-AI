@@ -55,7 +55,7 @@ class NeviaLive(
     }
 
     private fun setup(): String {
-        val voice = JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", "Kore"))
+        val voice = JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", NeviaVoiceChoice.get(context)))
         val config = JSONObject()
             .put("responseModalities", JSONArray().put("AUDIO"))
             .put("speechConfig", JSONObject().put("voiceConfig", voice))
