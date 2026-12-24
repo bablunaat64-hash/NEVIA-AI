@@ -23,11 +23,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -38,46 +37,52 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.text.SimpleDateFormat
-import java.util.*
 
-private val sendFill = Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8)))
+// Chat screen वाले ही रंग
+private val purpleFill = Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8)))
+private val whiteFill = Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF)))
 
-private fun timeText(time: Long): String =
-    SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date(time))
+private fun Modifier.bubble(fill: Brush): Modifier = this
+    .widthIn(max = 300.dp)
+    .clip(RoundedCornerShape(18.dp))
+    .background(fill)
+    .padding(horizontal = 14.dp, vertical = 10.dp)
 
-// जवाब के पीछे सफ़ेद परत, screen के एक किनारे से दूसरे किनारे तक
-private fun Modifier.answerSheet(): Modifier = drawBehind {
-    val side = 16.dp.toPx()
-    drawRect(
-        Color(0xFFFBFAFF),
-        topLeft = Offset(-side, 0f),
-        size = Size(size.width + side * 2, size.height)
-    )
+@Composable
+private fun ActionIcon(
+    icon: ImageVector,
+    desc: String,
+    tint: Color = SoftText,
+    onClick: () -> Unit
+) {
+    Box(
+        Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, desc, tint = tint, modifier = Modifier.size(18.dp))
+    }
 }
 
-// User का message: हमेशा दाईं तरफ़, एक ही box
+// User का message: दाईं तरफ़ बैंगनी bubble, नीचे Copy और पेंसिल
 @Composable
-fun UserMessage(message: CreateMessage) {
+fun UserMessage(message: CreateMessage, onEdit: () -> Unit = {}) {
+    val clipboard = LocalClipboardManager.current
     val long = message.text.length > 140 || message.text.count { it == '\n' } > 2
-    var open by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable(message.text) { mutableStateOf(false) }
     val lines = message.text.split('\n').sumOf { it.length / 40 + 1 }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        Column(
-            Modifier.padding(start = 56.dp).glass(18).animateContentSize().padding(12.dp),
-            horizontalAlignment = Alignment.End
-        ) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+        Column(Modifier.bubble(purpleFill).animateContentSize()) {
             if (!open) {
                 Text(
-                    message.text, color = Plum, fontSize = 14.sp,
+                    message.text, color = Color.White, fontSize = 15.sp,
                     maxLines = if (long) 3 else Int.MAX_VALUE,
                     overflow = TextOverflow.Ellipsis
                 )
             } else {
                 Box(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                     SelectionContainer {
-                        Text(message.text, color = Plum, fontSize = 14.sp)
+                        Text(message.text, color = Color.White, fontSize = 15.sp)
                     }
                 }
             }
@@ -86,24 +91,25 @@ fun UserMessage(message: CreateMessage) {
                     Modifier.padding(top = 8.dp).clickable { open = !open }.padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Description, null, tint = DeepPink, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Description, null, tint = Color.White, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(5.dp))
                     Text(
                         if (open) "Prompt बंद करें" else "पूरा Prompt देखें · ≈ $lines lines",
-                        color = DeepPink, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold
                     )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(timeText(message.time), color = SoftText, fontSize = 10.sp)
-                Spacer(Modifier.width(4.dp))
-                Icon(Icons.Rounded.DoneAll, null, tint = DeepPink, modifier = Modifier.size(14.dp))
+        }
+        Row(Modifier.padding(top = 2.dp)) {
+            ActionIcon(Icons.Rounded.ContentCopy, "कॉपी करें") {
+                clipboard.setText(AnnotatedString(message.text))
             }
+            ActionIcon(Icons.Rounded.Edit, "बदलकर भेजें", onClick = onEdit)
         }
     }
 }
 
-// NEVIA का जवाब: बाईं तरफ़, बिना border के
+// NEVIA का जवाब: बाईं तरफ़ सफ़ेद bubble, नीचे Copy, पसंद, पसंद नहीं
 @Composable
 fun AiMessage(
     text: String,
@@ -114,49 +120,48 @@ fun AiMessage(
     onRetry: (() -> Unit)? = null,
     card: @Composable () -> Unit = {}
 ) {
+    val clipboard = LocalClipboardManager.current
+    // 1 = पसंद, -1 = पसंद नहीं
+    var vote by rememberSaveable(text) { mutableStateOf(0) }
+
     Column(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().answerSheet().padding(vertical = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(30.dp).background(
-                        Brush.verticalGradient(listOf(NeonPink, Color(0xFF5A18D0))), CircleShape
-                    ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        if (text.isNotEmpty() || typing || building || error.isNotEmpty()) {
+            Column(Modifier.bubble(whiteFill)) {
+                if (typing && text.isEmpty()) TypingDots()
+                if (text.isNotEmpty()) MarkdownText(text)
+                if (building) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Code बन रहा है", color = SoftText, fontSize = 13.sp)
+                        Spacer(Modifier.width(8.dp))
+                        TypingDots()
+                    }
                 }
-                Spacer(Modifier.width(8.dp))
-                Text("NEVIA AI", color = Plum, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                if (typing && text.isEmpty()) {
-                    Spacer(Modifier.width(10.dp))
-                    TypingDots()
-                }
-            }
-            if (text.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                MarkdownText(text)
-            }
-            if (building) {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Code बन रहा है", color = SoftText, fontSize = 13.sp)
-                    Spacer(Modifier.width(8.dp))
-                    TypingDots()
+                if (error.isNotEmpty()) {
+                    Text(error, color = Color(0xFFC62828), fontSize = 13.sp)
+                    if (onRetry != null) {
+                        Text(
+                            "↻ दोबारा बनाएँ", color = DeepPink,
+                            fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable(onClick = onRetry).padding(vertical = 8.dp)
+                        )
+                    }
                 }
             }
-            if (error.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text(error, color = Color(0xFFC4282D), fontSize = 13.sp)
-                if (onRetry != null) {
-                    Text(
-                        "↻ दोबारा बनाएँ", color = DeepPink,
-                        fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(onClick = onRetry).padding(vertical = 8.dp)
-                    )
+        }
+        if (!typing && text.isNotEmpty()) {
+            Row(Modifier.padding(top = 2.dp)) {
+                ActionIcon(Icons.Rounded.ContentCopy, "कॉपी करें") {
+                    clipboard.setText(AnnotatedString(text))
                 }
-            }
-            if (time != null) {
-                Text(timeText(time), color = SoftText, fontSize = 10.sp)
+                ActionIcon(
+                    Icons.Rounded.ThumbUp, "पसंद",
+                    tint = if (vote == 1) DeepPink else SoftText
+                ) { vote = if (vote == 1) 0 else 1 }
+                ActionIcon(
+                    Icons.Rounded.ThumbDown, "पसंद नहीं",
+                    tint = if (vote == -1) DeepPink else SoftText
+                ) { vote = if (vote == -1) 0 else -1 }
             }
         }
         card()
@@ -180,7 +185,7 @@ fun CreateInputBar(
             Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF))))
+                .background(whiteFill)
                 .border(1.5.dp, CardBorder, CircleShape)
                 .clickable(onClick = onAttach),
             contentAlignment = Alignment.Center
@@ -200,7 +205,7 @@ fun CreateInputBar(
             }
         )
         Box(
-            Modifier.size(46.dp).clip(CircleShape).background(sendFill).clickable(onClick = onSend),
+            Modifier.size(46.dp).clip(CircleShape).background(purpleFill).clickable(onClick = onSend),
             contentAlignment = Alignment.Center
         ) { Icon(Icons.AutoMirrored.Rounded.Send, "Send", tint = Color.White) }
     }
@@ -237,12 +242,12 @@ private fun MarkdownText(source: String) {
                         t.isEmpty() -> Spacer(Modifier.height(4.dp))
                         t.startsWith("#") -> Text(
                             styled(t.trimStart('#').trim()), color = Plum,
-                            fontSize = 16.sp, fontWeight = FontWeight.ExtraBold
+                            fontSize = 17.sp, fontWeight = FontWeight.ExtraBold
                         )
                         t.startsWith("- ") || t.startsWith("* ") -> ListLine("•", t.drop(2).trim())
                         number != null ->
                             ListLine("${number.groupValues[1]}.", number.groupValues[2])
-                        else -> Text(styled(t), color = Plum, fontSize = 14.sp)
+                        else -> Text(styled(t), color = Plum, fontSize = 15.sp)
                     }
                 }
             }
@@ -253,9 +258,9 @@ private fun MarkdownText(source: String) {
 @Composable
 private fun ListLine(mark: String, text: String) {
     Row {
-        Text(mark, color = DeepPink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(mark, color = DeepPink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(8.dp))
-        Text(styled(text), color = Plum, fontSize = 14.sp)
+        Text(styled(text), color = Plum, fontSize = 15.sp)
     }
 }
 
