@@ -65,7 +65,9 @@ fun HomeScreen(onKey: () -> Unit) {
                 liveOn = false
                 state = NeviaState.Error
                 reply = it
-            }
+            },
+            // Live बातचीत का text सीधे chat history में जाता है
+            onLiveText = { role, text -> NeviaBrain.addLive(role, text) }
         )
     }
 
