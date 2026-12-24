@@ -2,9 +2,12 @@ package com.rupnath.nevia
 
 import android.Manifest
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,7 +40,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -46,9 +52,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import org.json.JSONArray
 
-private data class ChatMsg(val fromUser: Boolean, val text: String)
+private data class ChatMsg(val fromUser: Boolean, val text: String, val photo: String = "")
 
 // NeviaBrain में save बातचीत को सीधे "nevia_chat" से पढ़ते हैं
 private fun readChat(context: Context): List<ChatMsg> {
@@ -60,12 +68,34 @@ private fun readChat(context: Context): List<ChatMsg> {
         val arr = JSONArray(raw)
         for (i in 0 until arr.length()) {
             val item = arr.getJSONObject(i)
-            list.add(ChatMsg(item.getString("role") == "user", item.getString("text")))
+            list.add(
+                ChatMsg(
+                    item.getString("role") == "user",
+                    item.getString("text"),
+                    item.optString("photo", "")
+                )
+            )
         }
     } catch (e: Exception) {
         // खराब data हो तो खाली बातचीत दिखाते हैं
     }
     return list
+}
+
+// Base64 से bitmap बनाना (खराब data हो तो null)
+private fun decodeImage(data: String, maxSide: Int): ImageBitmap? {
+    return try {
+        val bytes = Base64.decode(data, Base64.NO_WRAP)
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        var sample = 1
+        while (maxOf(options.outWidth, options.outHeight) / sample > maxSide) sample *= 2
+        options.inJustDecodeBounds = false
+        options.inSampleSize = sample
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+    } catch (e: Exception) {
+        null
+    }
 }
 
 @Composable
@@ -80,6 +110,8 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     var thinking by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
     var playing by remember { mutableStateOf(false) }
+    // पूरी स्क्रीन पर खुली फ़ोटो (Base64), null = कुछ नहीं खुला
+    var fullPhoto by remember { mutableStateOf<String?>(null) }
     // messages की index -> true = पसंद, false = पसंद नहीं (यह screen बंद होने पर खो जाता है)
     val votes = remember { mutableStateMapOf<Int, Boolean>() }
     val listState = rememberLazyListState()
@@ -91,8 +123,12 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
 
     // Chat से बाहर जाने पर आवाज़ बंद
     BackHandler {
-        NeviaVoice.stop()
-        onBack()
+        if (fullPhoto != null) {
+            fullPhoto = null
+        } else {
+            NeviaVoice.stop()
+            onBack()
+        }
     }
     DisposableEffect(Unit) {
         onDispose { NeviaVoice.stop() }
@@ -267,7 +303,8 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                     onVote = { v ->
                         if (votes[i] == v) votes.remove(i) else votes[i] = v
                     },
-                    onRegen = { regenerate() }
+                    onRegen = { regenerate() },
+                    onPhoto = { fullPhoto = m.photo }
                 )
             }
         }
@@ -343,6 +380,34 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
     }
+
+    // पूरी स्क्रीन पर फ़ोटो: tap करने पर बंद
+    fullPhoto?.let { data ->
+        val full = remember(data) { decodeImage(data, 2048) }
+        Dialog(
+            onDismissRequest = { fullPhoto = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .clickable { fullPhoto = null },
+                contentAlignment = Alignment.Center
+            ) {
+                if (full != null) {
+                    Image(
+                        bitmap = full,
+                        contentDescription = "फ़ोटो",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text("फ़ोटो नहीं खुली", color = Color.White, fontSize = 15.sp)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -370,30 +435,55 @@ private fun ChatItem(
     onEdit: () -> Unit,
     onPlay: () -> Unit,
     onVote: (Boolean) -> Unit,
-    onRegen: () -> Unit
+    onRegen: () -> Unit,
+    onPhoto: () -> Unit
 ) {
+    // छोटा thumbnail (पहली बार decode होने पर cache में रहता है)
+    val thumb = remember(m.photo) { if (m.photo.isEmpty()) null else decodeImage(m.photo, 256) }
+
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = if (m.fromUser) Alignment.End else Alignment.Start
     ) {
-        Box(
-            Modifier
-                .widthIn(max = 300.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(
-                    if (m.fromUser) {
-                        Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8)))
-                    } else {
-                        Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF)))
-                    }
+        if (thumb != null) {
+            // फ़ोटो का छोटा बॉक्स, tap करने पर पूरी स्क्रीन पर
+            Box(
+                Modifier
+                    .size(120.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(2.dp, CardBorder, RoundedCornerShape(16.dp))
+                    .clickable(onClick = onPhoto)
+            ) {
+                Image(
+                    bitmap = thumb,
+                    contentDescription = "फ़ोटो",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-        ) {
-            Text(
-                m.text,
-                color = if (m.fromUser) Color.White else Plum,
-                fontSize = 15.sp
-            )
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+
+        if (m.text.isNotEmpty()) {
+            Box(
+                Modifier
+                    .widthIn(max = 300.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        if (m.fromUser) {
+                            Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8)))
+                        } else {
+                            Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF)))
+                        }
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    m.text,
+                    color = if (m.fromUser) Color.White else Plum,
+                    fontSize = 15.sp
+                )
+            }
         }
 
         if (done) {
