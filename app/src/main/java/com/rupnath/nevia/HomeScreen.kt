@@ -36,6 +36,8 @@ fun HomeScreen(onKey: () -> Unit) {
     var showFiles by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
+    var showVoice by remember { mutableStateOf(false) }
+    var showPerms by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var attached by remember { mutableStateOf<NeviaFile?>(null) }
     val open: (String) -> Unit = {
@@ -215,6 +217,14 @@ fun HomeScreen(onKey: () -> Unit) {
         NotificationsScreen(onBack = { showNotes = false }, onKey = onKey)
         return
     }
+    if (showVoice) {
+        VoiceScreen(onBack = { showVoice = false }, onKey = onKey)
+        return
+    }
+    if (showPerms) {
+        PermissionsSettingsScreen(onBack = { showPerms = false })
+        return
+    }
 
     // App से बाहर जाने या screen बदलने पर mic बंद
     DisposableEffect(Unit) {
@@ -287,6 +297,8 @@ fun HomeScreen(onKey: () -> Unit) {
             settingsOpen = false
             when (id) {
                 "key" -> onKey()
+                "voice" -> showVoice = true
+                "permissions" -> showPerms = true
                 else -> soon(id)
             }
         }
