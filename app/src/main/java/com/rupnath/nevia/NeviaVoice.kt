@@ -15,7 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object NeviaVoice {
-    private const val VOICE = "Aoede"
+    private const val VOICE = "Kore"
     private const val URL_TTS =
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent"
     private const val DEFAULT_RATE = 24000
