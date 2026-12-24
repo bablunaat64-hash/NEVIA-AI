@@ -1,12 +1,10 @@
 package com.rupnath.nevia
 
-import android.Manifest
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.util.Base64
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -105,6 +103,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     var messages by remember { mutableStateOf(readChat(context)) }
     var input by remember { mutableStateOf("") }
     var attached by remember { mutableStateOf<NeviaFile?>(null) }
+    var attachOpen by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<String?>(null) }
     var streaming by remember { mutableStateOf<String?>(null) }
     var thinking by remember { mutableStateOf(false) }
@@ -134,18 +133,15 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         onDispose { NeviaVoice.stop() }
     }
 
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            errorText = ""
-            NeviaBrain.readFile(
-                context,
-                uri,
-                onDone = { attached = it },
-                onError = { errorText = it }
-            )
-        }
+    // फ़ोटो, फ़ाइल या कैमरे से आई चीज़ यहाँ लगती है
+    fun attachFile(uri: Uri) {
+        errorText = ""
+        NeviaBrain.readFile(
+            context,
+            uri,
+            onDone = { attached = it },
+            onError = { errorText = it }
+        )
     }
 
     val display = buildList {
@@ -336,46 +332,51 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
             Spacer(Modifier.height(8.dp))
         }
 
-        Row(
-            Modifier.fillMaxWidth().height(58.dp).glass(29).padding(horizontal = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // + (Add) असली vector icon, फ़ाइल/फ़ोटो चुनने के लिए
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF))))
-                    .border(1.5.dp, CardBorder, CircleShape)
-                    .clickable {
-                        picker.launch(arrayOf("image/*", "application/pdf", "text/*"))
-                    },
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Rounded.Add, "फ़ाइल जोड़ें", tint = DeepPink) }
-            BasicTextField(
-                value = input,
-                onValueChange = { input = it },
-                singleLine = true,
-                textStyle = TextStyle(color = Plum, fontSize = 15.sp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { send() }),
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                decorationBox = { field ->
-                    if (input.isEmpty()) {
-                        Text("NEVIA से कुछ भी पूछिए...", color = SoftText, fontSize = 14.sp, maxLines = 1)
-                    }
-                    field()
-                }
+        Box {
+            AttachMenu(
+                open = attachOpen,
+                onClose = { attachOpen = false },
+                onPicked = { attachFile(it) }
             )
-            Box(
-                Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8))))
-                    .clickable { send() },
-                contentAlignment = Alignment.Center
+            Row(
+                Modifier.fillMaxWidth().height(58.dp).glass(29).padding(horizontal = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.AutoMirrored.Rounded.Send, "भेजें", tint = Color.White)
+                // + (Add) बटन, छोटा menu खोलता है
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF))))
+                        .border(1.5.dp, CardBorder, CircleShape)
+                        .clickable { attachOpen = true },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Rounded.Add, "फ़ाइल जोड़ें", tint = DeepPink) }
+                BasicTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = Plum, fontSize = 15.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() }),
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    decorationBox = { field ->
+                        if (input.isEmpty()) {
+                            Text("NEVIA से कुछ भी पूछिए...", color = SoftText, fontSize = 14.sp, maxLines = 1)
+                        }
+                        field()
+                    }
+                )
+                Box(
+                    Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8))))
+                        .clickable { send() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Send, "भेजें", tint = Color.White)
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
