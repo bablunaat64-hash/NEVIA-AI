@@ -139,6 +139,19 @@ object NeviaCoder {
         return question.text
     }
 
+    // "फिर से बनाओ": आख़िरी जवाब और सवाल हटाकर सवाल लौटाता है
+    fun dropLast(): String? {
+        val answer = chat.lastOrNull()?.takeIf { !it.fromUser } ?: return null
+        val question = chat.getOrNull(chat.lastIndex - 1)?.takeIf { it.fromUser } ?: return null
+        chat.removeAt(chat.lastIndex)
+        chat.removeAt(chat.lastIndex)
+        if (answer.files.isNotEmpty() && requests.lastOrNull() == question.text) {
+            requests.removeAt(requests.lastIndex)
+        }
+        keep()
+        return question.text
+    }
+
     fun send(
         apiKey: String,
         instruction: String,
