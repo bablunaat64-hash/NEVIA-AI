@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
 // नया menu जोड़ना हो तो इस list में जोड़ें (हर पन्ने पर 4)
+// Settings अब नीचे के menu में नहीं है; वह ☰ menu से खुलता है
 private val navItems = listOf(
     MenuItem("Home", Icons.Rounded.Home),
     MenuItem("Assistant", Icons.Rounded.SmartToy),
@@ -28,8 +29,7 @@ private val navItems = listOf(
     MenuItem("Files", Icons.Rounded.Folder),
     MenuItem("Scan", Icons.Rounded.CenterFocusStrong),
     MenuItem("Yaadein", Icons.Rounded.Psychology),
-    MenuItem("Chat", Icons.Rounded.Forum),
-    MenuItem("Settings", Icons.Rounded.Settings)
+    MenuItem("Chat", Icons.Rounded.Forum)
 )
 
 @Composable
