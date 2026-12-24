@@ -6,6 +6,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +16,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -22,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import kotlin.math.abs
+import kotlin.math.sin
 
 @Composable
 fun HomeScreen(onKey: () -> Unit) {
@@ -53,6 +59,7 @@ fun HomeScreen(onKey: () -> Unit) {
         }
     }
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val cameraOn = NeviaCamera.isOpen
 
     // पिछली बातचीत वापस लाना
     LaunchedEffect(Unit) { NeviaBrain.load(context) }
@@ -258,12 +265,27 @@ fun HomeScreen(onKey: () -> Unit) {
             Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)
         ) {
             HomeHeader(onMenu = { settingsOpen = true }, onBell = { showNotes = true })
-            if (!typing) HomeGreeting()
-            NeviaVisual(Modifier.fillMaxWidth().weight(1f), state)
+            if (cameraOn) {
+                Spacer(Modifier.height(8.dp))
+                CameraPanel(Modifier.weight(1f))
+                if (!typing) {
+                    Row(
+                        Modifier.fillMaxWidth().height(96.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SideWaves(state, Modifier.weight(1f))
+                        NeviaVisual(Modifier.width(120.dp).fillMaxHeight(), state)
+                        SideWaves(state, Modifier.weight(1f))
+                    }
+                }
+            } else {
+                if (!typing) HomeGreeting()
+                NeviaVisual(Modifier.fillMaxWidth().weight(1f), state)
+            }
             if (reply.isNotEmpty()) {
                 Box(
-                    Modifier.fillMaxWidth().heightIn(max = 110.dp).glass(20)
-                        .verticalScroll(rememberScrollState()).padding(14.dp)
+                    Modifier.fillMaxWidth().heightIn(max = if (cameraOn) 70.dp else 110.dp)
+                        .glass(20).verticalScroll(rememberScrollState()).padding(14.dp)
                 ) {
                     Text(reply, color = Plum, fontSize = 15.sp)
                 }
@@ -272,8 +294,10 @@ fun HomeScreen(onKey: () -> Unit) {
             if (!typing) {
                 MenuRow(open)
                 Spacer(Modifier.height(8.dp))
-                InfoRow()
-                Spacer(Modifier.height(12.dp))
+                if (!cameraOn) {
+                    InfoRow()
+                    Spacer(Modifier.height(12.dp))
+                }
             }
             attached?.let { file ->
                 Row(
@@ -323,4 +347,30 @@ fun HomeScreen(onKey: () -> Unit) {
             }
         }
     )
+}
+
+// गोले के दोनों तरफ़ आवाज़ की तरंगें
+@Composable
+private fun SideWaves(state: NeviaState, modifier: Modifier) {
+    val move = rememberInfiniteTransition(label = "waves")
+    val phase by move.animateFloat(
+        0f, 6.283f,
+        infiniteRepeatable(tween(900, easing = LinearEasing)), label = "phase"
+    )
+    val strong = state == NeviaState.Speaking || state == NeviaState.Listening
+    Canvas(modifier.height(50.dp)) {
+        val bars = 9
+        val step = size.width / bars
+        for (i in 0 until bars) {
+            val shape = 1f - abs(i - 4) / 6f
+            val wave = if (strong) 0.35f + 0.65f * abs(sin(phase + i)) else 0.3f
+            val half = size.height * shape * wave / 2f
+            val x = step * i + step / 2f
+            drawLine(
+                DeepPink,
+                Offset(x, center.y - half), Offset(x, center.y + half),
+                5.dp.toPx(), StrokeCap.Round
+            )
+        }
+    }
 }
