@@ -27,7 +27,6 @@ private val navItems = listOf(
     MenuItem("Assistant", Icons.Rounded.SmartToy),
     MenuItem("Create", Icons.Rounded.Code),
     MenuItem("Files", Icons.Rounded.Folder),
-    MenuItem("Scan", Icons.Rounded.CenterFocusStrong),
     MenuItem("Yaadein", Icons.Rounded.Psychology),
     MenuItem("Chat", Icons.Rounded.Forum)
 )
@@ -90,9 +89,10 @@ fun NeviaNavBar(onMic: () -> Unit, liveOn: Boolean = false, onSoon: (String) -> 
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // बीच में mic की जगह (2 items हों तो 1 के बाद)
+                    val middle = if (pages[page].size > 2) 2 else 1
                     pages[page].forEachIndexed { index, item ->
-                        // बीच में mic की जगह
-                        if (index == 2) Spacer(Modifier.width(72.dp))
+                        if (index == middle) Spacer(Modifier.width(72.dp))
                         NavItem(item.icon, item.label, false) {
                             if (item.label != "Home") onSoon(item.label)
                         }
