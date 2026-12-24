@@ -1,11 +1,5 @@
 package com.rupnath.nevia
 
-import android.app.Activity
-import android.content.Intent
-import android.speech.RecognizerIntent
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -33,7 +27,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -193,29 +186,23 @@ fun CreateInputBar(
     onAttach: () -> Unit,
     onSend: () -> Unit
 ) {
-    val context = LocalContext.current
-    val voice = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
-            if (!spoken.isNullOrBlank()) {
-                onChange(if (input.isBlank()) spoken else "$input $spoken")
-            }
-        }
-    }
+    var listening by remember { mutableStateOf(false) }
 
-    fun listen() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-        try {
-            voice.launch(intent)
-        } catch (e: Exception) {
-            Toast.makeText(context, "इस phone में voice input नहीं मिला", Toast.LENGTH_SHORT).show()
-        }
+    if (listening) {
+        VoiceBar(
+            startText = input,
+            onStop = {
+                onChange(it)
+                listening = false
+            },
+            onCancel = { listening = false },
+            onSend = {
+                onChange(it)
+                listening = false
+                onSend()
+            }
+        )
+        return
     }
 
     Row(
@@ -248,7 +235,7 @@ fun CreateInputBar(
         )
         Box(
             Modifier.size(40.dp).align(Alignment.CenterVertically)
-                .clip(CircleShape).clickable { listen() },
+                .clip(CircleShape).clickable { listening = true },
             contentAlignment = Alignment.Center
         ) { Icon(Icons.Rounded.Mic, "बोलें", tint = DeepPink, modifier = Modifier.size(22.dp)) }
         Spacer(Modifier.width(4.dp))
