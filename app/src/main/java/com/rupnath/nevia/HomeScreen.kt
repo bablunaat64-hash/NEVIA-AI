@@ -32,6 +32,7 @@ fun HomeScreen(onKey: () -> Unit) {
     var turn by remember { mutableStateOf(0) }
     var showFiles by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
+    var showNotes by remember { mutableStateOf(false) }
     val open: (String) -> Unit = {
         when (it) {
             "Files" -> showFiles = true
@@ -182,6 +183,10 @@ fun HomeScreen(onKey: () -> Unit) {
         CreateScreen(onBack = { showCreate = false })
         return
     }
+    if (showNotes) {
+        NotificationsScreen(onBack = { showNotes = false }, onKey = onKey)
+        return
+    }
 
     // App से बाहर जाने या screen बदलने पर mic बंद
     DisposableEffect(Unit) {
@@ -202,7 +207,7 @@ fun HomeScreen(onKey: () -> Unit) {
         Column(
             Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)
         ) {
-            HomeHeader(onMenu = onKey, onBell = { soon("Notifications") })
+            HomeHeader(onMenu = onKey, onBell = { showNotes = true })
             if (!typing) HomeGreeting()
             NeviaVisual(Modifier.fillMaxWidth().weight(1f), state)
             if (reply.isNotEmpty()) {
