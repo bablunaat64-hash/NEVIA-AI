@@ -144,6 +144,17 @@ fun CreateScreen(onBack: () -> Unit) {
         start(key, question, CreateState.lastImage, CreateState.lastType)
     }
 
+    fun regenerate() {
+        if (CreateState.busy) return
+        val key = NeviaKey.load(context)
+        if (key == null) {
+            toast("पहले Gemini key डालें")
+            return
+        }
+        val question = NeviaCoder.dropLast() ?: return
+        start(key, question, CreateState.lastImage, CreateState.lastType)
+    }
+
     // Save और Download दोनों NEVIA के Files में रखते हैं
     fun saveAll() {
         if (files.isEmpty()) {
@@ -227,11 +238,14 @@ fun CreateScreen(onBack: () -> Unit) {
                     if (message.fromUser) {
                         UserMessage(message, onEdit = { input = message.text })
                     } else {
+                        val last = index == messages.lastIndex
                         AiMessage(
                             text = message.text,
                             time = message.time,
                             error = message.error,
-                            onRetry = if (index == messages.lastIndex) ({ retry() }) else null,
+                            onRetry = if (last) ({ retry() }) else null,
+                            onRegenerate = if (last && message.error.isEmpty() && !CreateState.busy)
+                                ({ regenerate() }) else null,
                             card = { if (index == cardAt) resultCard(message.features) }
                         )
                     }
