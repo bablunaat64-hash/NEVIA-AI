@@ -124,129 +124,130 @@ fun KeyScreen(onDone: () -> Unit) {
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .systemBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(Modifier.fillMaxWidth()) {
-            KeyMuteButton(muted) { muted = !muted }
-        }
-
-        OnboardOrb(
-            modifier = Modifier.fillMaxWidth().height(320.dp),
-            power = power,
-            showName = false,
-            check = success
-        )
-        Spacer(Modifier.height(12.dp))
-
-        Box(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 108.dp).alpha(captionAlpha),
-            contentAlignment = Alignment.Center
+    OnboardBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            OnboardCaption(
-                if (success) ACTIVE_CAPTION else API_CAPTION,
-                voice.progress
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-
-        if (!success) {
-            // Get API Key
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF0047FF), OnboardBlue)))
-                    .clickable {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEY_PAGE)))
-                        } catch (e: Exception) {
-                            Toast.makeText(context, "Browser नहीं खुला", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                    .padding(horizontal = 40.dp, vertical = 13.dp)
-            ) {
-                Text("Get API Key  ↗", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.fillMaxWidth()) {
+                KeyMuteButton(muted) { muted = !muted }
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Create API key दबाएँ → project चुनें या बनाएँ → Copy करें",
-                color = Color.White.copy(alpha = 0.7f),
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(14.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BasicTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
-                    cursorBrush = SolidColor(OnboardLavender),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF0D0620))
-                        .border(1.5.dp, OnboardPurple, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 14.dp, vertical = 15.dp),
-                    decorationBox = { field ->
-                        Box {
-                            if (apiKey.isEmpty()) {
-                                Text(
-                                    "Enter Gemini key here",
-                                    color = Color.White.copy(alpha = 0.45f),
-                                    fontSize = 14.sp
-                                )
-                            }
-                            field()
-                        }
-                    }
-                )
-                Spacer(Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Brush.horizontalGradient(listOf(Color(0xFFB000FF), Color(0xFF5B00E0))))
-                        .clickable {
-                            val text = clipboard.getText()?.text?.trim()
-                            if (!text.isNullOrEmpty()) apiKey = text
-                            attempt++
-                        }
-                        .padding(horizontal = 20.dp, vertical = 15.dp)
-                ) {
-                    Text("Paste", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                message,
-                color = OnboardPink,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
+            OnboardOrb(
+                modifier = Modifier.fillMaxWidth().height(320.dp),
+                power = power,
+                showName = false,
+                check = success
             )
-        }
+            Spacer(Modifier.height(12.dp))
 
-        // Replay
-        Box(Modifier.fillMaxWidth()) {
             Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clickable { replay++ },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 108.dp).alpha(captionAlpha),
                 contentAlignment = Alignment.Center
             ) {
-                Text("↺", color = Color.White, fontSize = 32.sp)
+                OnboardCaption(
+                    if (success) ACTIVE_CAPTION else API_CAPTION,
+                    voice.progress
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+
+            if (!success) {
+                // Get API Key
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Brush.horizontalGradient(listOf(OnboardPurple, OnboardBlue)))
+                        .clickable {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEY_PAGE)))
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "Browser नहीं खुला", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .padding(horizontal = 40.dp, vertical = 13.dp)
+                ) {
+                    Text("Get API Key  ↗", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Create API key दबाएँ → project चुनें या बनाएँ → Copy करें",
+                    color = OnboardLavender.copy(alpha = 0.8f),
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BasicTextField(
+                        value = apiKey,
+                        onValueChange = { apiKey = it },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        textStyle = TextStyle(color = OnboardLavender, fontSize = 15.sp),
+                        cursorBrush = SolidColor(OnboardPurple),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White)
+                            .border(1.5.dp, OnboardPurple, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 15.dp),
+                        decorationBox = { field ->
+                            Box {
+                                if (apiKey.isEmpty()) {
+                                    Text(
+                                        "Enter Gemini key here",
+                                        color = OnboardLavender.copy(alpha = 0.5f),
+                                        fontSize = 14.sp
+                                    )
+                                }
+                                field()
+                            }
+                        }
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Brush.horizontalGradient(listOf(OnboardPink, OnboardPurple)))
+                            .clickable {
+                                val text = clipboard.getText()?.text?.trim()
+                                if (!text.isNullOrEmpty()) apiKey = text
+                                attempt++
+                            }
+                            .padding(horizontal = 20.dp, vertical = 15.dp)
+                    ) {
+                        Text("Paste", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    message,
+                    color = OnboardPurple,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            // Replay
+            Box(Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable { replay++ },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("↺", color = OnboardLavender, fontSize = 32.sp)
+                }
             }
         }
     }
@@ -272,16 +273,16 @@ private fun KeyMuteButton(muted: Boolean, onClick: () -> Unit) {
                 lineTo(w * 0.05f, h * 0.65f)
                 close()
             }
-            drawPath(speaker, Color.White)
+            drawPath(speaker, OnboardLavender)
             val line = 2.5.dp.toPx()
             if (muted) {
-                drawLine(Color.White, Offset(w * 0.65f, h * 0.35f), Offset(w * 0.95f, h * 0.65f), line, StrokeCap.Round)
-                drawLine(Color.White, Offset(w * 0.95f, h * 0.35f), Offset(w * 0.65f, h * 0.65f), line, StrokeCap.Round)
+                drawLine(OnboardLavender, Offset(w * 0.65f, h * 0.35f), Offset(w * 0.95f, h * 0.65f), line, StrokeCap.Round)
+                drawLine(OnboardLavender, Offset(w * 0.95f, h * 0.35f), Offset(w * 0.65f, h * 0.65f), line, StrokeCap.Round)
             } else {
                 for (k in 1..2) {
                     val r = w * 0.17f * k
                     drawArc(
-                        Color.White, -45f, 90f, false,
+                        OnboardLavender, -45f, 90f, false,
                         topLeft = Offset(w * 0.52f - r, h * 0.5f - r),
                         size = androidx.compose.ui.geometry.Size(r * 2, r * 2),
                         style = Stroke(line, cap = StrokeCap.Round)
