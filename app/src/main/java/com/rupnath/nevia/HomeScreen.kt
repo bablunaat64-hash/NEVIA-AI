@@ -325,7 +325,11 @@ fun HomeScreen(onKey: () -> Unit) {
                     input,
                     { input = it },
                     { attachOpen = true },
-                    { send() }
+                    { send() },
+                    onMic = {
+                        if (liveOn) reply = ""
+                        stopAll()
+                    }
                 )
             }
             Spacer(Modifier.height(8.dp))
