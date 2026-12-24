@@ -38,6 +38,7 @@ fun HomeScreen(onKey: () -> Unit) {
     var showNotes by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
     var showPerms by remember { mutableStateOf(false) }
+    var showAdvPerms by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var attached by remember { mutableStateOf<NeviaFile?>(null) }
@@ -233,6 +234,10 @@ fun HomeScreen(onKey: () -> Unit) {
         PermissionsSettingsScreen(onBack = { showPerms = false })
         return
     }
+    if (showAdvPerms) {
+        AdvancedPermissionsScreen(onBack = { showAdvPerms = false })
+        return
+    }
 
     // App से बाहर जाने या screen बदलने पर mic बंद
     DisposableEffect(Unit) {
@@ -307,6 +312,7 @@ fun HomeScreen(onKey: () -> Unit) {
                 "key" -> onKey()
                 "voice" -> showVoice = true
                 "permissions" -> showPerms = true
+                "advanced" -> showAdvPerms = true
                 else -> soon(id)
             }
         }
