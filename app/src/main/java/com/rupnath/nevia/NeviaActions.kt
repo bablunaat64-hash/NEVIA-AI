@@ -1,6 +1,7 @@
 package com.rupnath.nevia
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -20,14 +21,19 @@ object NeviaActions {
 
     /** Phone command ho to jawab lautata hai, warna null (tab Gemini jawab dega). */
     fun run(context: Context, command: String): String? {
+        // message पहले, ताकि उसके अंदर के शब्द दूसरी command न चलाएँ
+        try {
+            message(context, command)?.let { return it }
+        } catch (e: Exception) {
+            return "Message तैयार नहीं हो पाया, Boss।"
+        }
+
         val text = clean(command)
-        val words = text.split(Regex("[\\s,.!?।]+")).filter { it.isNotEmpty() }
+        val words = splitWords(text)
         fun has(vararg list: String) = list.any { clean(it) in words }
 
         // "कैसे" और "क्यों" वाले सवाल command नहीं हैं
-        if (has("kaise", "कैसे", "how", "kyon", "kyun", "kyu", "क्यों", "क्यूँ", "क्यूं", "why")) {
-            return null
-        }
+        if (words.any { it in questionWords }) return null
         // battery की सलाह माँगी हो तो Gemini जवाब देगा
         if (has("battery", "बैटरी") &&
             has("bachaye", "bachane", "बचाएँ", "बचाएं", "बचाने", "tips", "tarike", "तरीके",
@@ -87,7 +93,12 @@ object NeviaActions {
     private fun clean(value: String) =
         Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD).replace("\u093C", "")
 
+    private fun splitWords(value: String) =
+        value.split(Regex("[\\s,.!?।:]+")).filter { it.isNotEmpty() }
+
     private fun wordSet(list: String) = list.split(" ").map { clean(it) }.toSet()
+
+    private val questionWords = wordSet("kaise कैसे how kyon kyun kyu क्यों क्यूँ क्यूं why")
 
     private val callWords = wordSet("call कॉल dial डायल")
     private val phoneWords = wordSet("phone फोन")
@@ -99,6 +110,110 @@ object NeviaActions {
             "nevia नेविया mujhe मुझे my meri मेरी mere मेरे number नंबर zara ज़रा ek एक " +
             "hey na ना ji जी"
     )
+
+    private val messageWords = wordSet("message msg sms मैसेज मेसेज संदेश")
+    private val whatsappWords = wordSet("whatsapp व्हाट्सएप व्हाट्सऐप वॉट्सऐप वाट्सएप")
+    private val sendVerbs = wordSet(
+        "bhejo भेजो bhej भेज bhejna भेजना bhejdo भेजदो send karo करो kar कर likho लिखो"
+    )
+    private val bodyMarkers = wordSet("कि ki that saying")
+    private val notMessage = callWords + wordSet(
+        "open ओपन kholo खोलो khol खोल band बंद padho पढ़ो padh पढ़ read sunao सुनाओ " +
+            "delete मिटाओ dikhao दिखाओ"
+    )
+
+    private fun message(context: Context, command: String): String? {
+        val tokens = command.trim().split(Regex("\\s+"))
+
+        // message का असली text कहाँ से शुरू होता है
+        var cut = -1
+        var triggered = false
+        for ((i, token) in tokens.withIndex()) {
+            val word = clean(token).trim(',', '.', '!', '?', '।', ':')
+            if (triggered && word in bodyMarkers) {
+                cut = i
+                break
+            }
+            if (word in messageWords || word in whatsappWords || word in sendVerbs) {
+                triggered = true
+            }
+            if (triggered && token.endsWith(":")) {
+                cut = i + 1
+                break
+            }
+        }
+
+        val marker = cut >= 0 && cut < tokens.size &&
+            clean(tokens[cut]).trim(',', '.') in bodyMarkers
+        val headTokens = if (cut >= 0) tokens.take(cut) else tokens
+        val body = if (cut >= 0) {
+            tokens.drop(if (marker) cut + 1 else cut).joinToString(" ").trim()
+        } else ""
+
+        val head = splitWords(clean(headTokens.joinToString(" ")))
+        val whatsapp = head.any { it in whatsappWords }
+        val isMessage = head.any { it in messageWords || it in whatsappWords } &&
+            (body.isNotEmpty() || head.any { it in sendVerbs } ||
+                head.firstOrNull() in messageWords) &&
+            head.none { it in notMessage || it in questionWords }
+        if (!isMessage) return null
+
+        var number = spokenNumber(head)
+        var name = number
+        if (number.length < 5) {
+            val extra = fillerWords + messageWords + whatsappWords + sendVerbs +
+                wordSet("a an on send text वाला")
+            val query = head.filter { it !in extra }
+            if (query.isEmpty()) return "किसे message भेजूँ, Boss?"
+            if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                return "Contacts की permission चालू कीजिए, Boss"
+            }
+            val found = findContacts(context, query)
+            if (found.isEmpty()) return "इस नाम का contact नहीं मिला, Boss"
+            if (found.size > 1) {
+                return "कई contacts मिले: " +
+                    found.take(4).joinToString(", ") { it.first } +
+                    "। पूरा नाम बताइए"
+            }
+            name = found[0].first
+            number = found[0].second
+        }
+
+        if (body.isEmpty()) {
+            return "क्या लिखूँ, Boss? ऐसे बोलिए: $name को message भेजो कि मैं आ रहा हूँ"
+        }
+        return if (whatsapp) openWhatsApp(context, number, name, body)
+        else openSms(context, number, name, body)
+    }
+
+    private fun openSms(context: Context, number: String, name: String, body: String): String {
+        context.startActivity(
+            Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))
+                .putExtra("sms_body", body)
+        )
+        return "$name के लिए SMS तैयार है, Send आप दबाइए"
+    }
+
+    private fun openWhatsApp(context: Context, number: String, name: String, body: String): String {
+        var digits = number.filter { it.isDigit() }
+        // country code न हो तो India का 91
+        if (!number.trim().startsWith("+")) {
+            digits = digits.trimStart('0')
+            if (digits.length == 10) digits = "91$digits"
+        }
+        val link = Uri.parse("https://wa.me/$digits?text=" + Uri.encode(body))
+        for (app in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, link).setPackage(app))
+                return "$name के लिए WhatsApp message तैयार है, Send आप दबाइए"
+            } catch (e: ActivityNotFoundException) {
+                continue
+            }
+        }
+        return "इस फ़ोन में WhatsApp नहीं मिला"
+    }
 
     private fun isCall(words: List<String>): Boolean {
         if (words.any { it in wordSet("open ओपन kholo खोलो khol खोल band बंद silent साइलेंट") }) {
@@ -131,7 +246,7 @@ object NeviaActions {
         words.forEachIndexed { i, word ->
             // "लगा दो" वाला "दो" number नहीं है
             val isDo = (word == "do" || word == clean("दो")) &&
-                i > 0 && words[i - 1] in callVerbs
+                i > 0 && (words[i - 1] in callVerbs || words[i - 1] in sendVerbs)
             val digits = word.mapNotNull {
                 val d = Character.digit(it, 10)
                 when {
