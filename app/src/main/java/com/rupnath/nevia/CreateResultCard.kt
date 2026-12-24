@@ -1,6 +1,9 @@
 package com.rupnath.nevia
 
+import android.view.ViewGroup
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +42,7 @@ fun CreateResultCard(
     var open by rememberSaveable { mutableStateOf(false) }
     val html = remember(files) { pageHtml(files) }
 
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).glass(18).padding(12.dp)) {
         Text(
             "● तैयार", color = Color(0xFF0B7A3E), fontSize = 12.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier
@@ -47,30 +50,29 @@ fun CreateResultCard(
                 .padding(horizontal = 10.dp, vertical = 2.dp)
         )
         Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.weight(1.3f).height(110.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF1E1246)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (html != null) {
-                    Thumbnail(html)
-                    // झलक पर दबाने से Preview खुलता है
-                    Box(Modifier.matchParentSize().clickable(onClick = onPreview))
-                } else {
-                    Icon(Icons.Rounded.Code, null, tint = Color.White, modifier = Modifier.size(40.dp))
-                }
+        Box(
+            Modifier.fillMaxWidth().height(260.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF1E1246))
+                .border(1.dp, DeepPink.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (html != null) {
+                Thumbnail(html)
+                // झलक पर दबाने से Preview खुलता है
+                Box(Modifier.matchParentSize().clickable(onClick = onPreview))
+            } else {
+                Icon(Icons.Rounded.Code, null, tint = Color.White, modifier = Modifier.size(40.dp))
             }
-            if (features.isNotEmpty()) {
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    features.take(4).forEach {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.CheckCircle, null, tint = DeepPink, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(it, color = Plum, fontSize = 11.sp, maxLines = 2)
-                        }
+        }
+        if (features.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                features.take(4).forEach {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.CheckCircle, null, tint = DeepPink, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(it, color = Plum, fontSize = 12.sp)
                     }
                 }
             }
@@ -146,17 +148,30 @@ private fun CardButton(
     }
 }
 
-// Website की छोटी झलक
+// Website के पहले हिस्से की चलती झलक
 @Composable
 private fun Thumbnail(html: String) {
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { context ->
             WebView(context).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
                 settings.useWideViewPort = true
                 settings.loadWithOverviewMode = true
                 settings.allowFileAccess = false
+                settings.allowContentAccess = false
                 isVerticalScrollBarEnabled = false
+                // झलक किसी दूसरे page पर न जाए
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?, request: WebResourceRequest?
+                    ) = true
+                }
             }
         },
         update = { view ->
@@ -168,7 +183,7 @@ private fun Thumbnail(html: String) {
     )
 }
 
-// HTML के साथ CSS जोड़कर एक page बनाता है
+// HTML के साथ CSS और JS जोड़कर एक page बनाता है
 private fun pageHtml(files: Map<String, String>): String? {
     val name = files.keys.firstOrNull { it.equals("index.html", true) }
         ?: files.keys.firstOrNull { it.endsWith(".html", true) }
@@ -177,6 +192,16 @@ private fun pageHtml(files: Map<String, String>): String? {
     files.filterKeys { it.endsWith(".css", true) }.forEach { (file, css) ->
         val link = Regex("<link[^>]*href=[\"'](?:\\./)?${Regex.escape(file)}[\"'][^>]*>")
         html = link.replace(html) { "<style>$css</style>" }
+    }
+    files.filterKeys { it.endsWith(".js", true) }.forEach { (file, js) ->
+        val tag = Regex("<script[^>]*src=[\"'](?:\\./)?${Regex.escape(file)}[\"'][^>]*>\\s*</script>")
+        if (tag.containsMatchIn(html)) {
+            html = tag.replace(html, "")
+            val script = "<script>$js</script>"
+            html = if (html.contains("</body>")) {
+                html.replace("</body>", "$script</body>")
+            } else html + script
+        }
     }
     val viewport = Regex("<meta[^>]*name=[\"']viewport[\"'][^>]*>", RegexOption.IGNORE_CASE)
     return viewport.replace(html) { "<meta name='viewport' content='width=420'>" }
