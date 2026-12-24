@@ -15,11 +15,17 @@ import java.util.concurrent.TimeUnit
 class NeviaLive(
     private val context: Context,
     private val onState: (NeviaState) -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    // live बातचीत का लिखा हुआ text: role = "user" (आपकी आवाज़) या "model" (NEVIA की आवाज़)
+    private val onLiveText: (String, String) -> Unit = { _, _ -> }
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val audio = NeviaAudio(context.applicationContext)
     private val client = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
+
+    // Transcription के टुकड़े जोड़ कर रखते हैं, turn पूरा होने पर भेजते हैं
+    private val userText = StringBuilder()
+    private val modelText = StringBuilder()
 
     @Volatile
     private var socket: WebSocket? = null
@@ -29,6 +35,8 @@ class NeviaLive(
         val url = "wss://generativelanguage.googleapis.com/ws/" +
             "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$apiKey"
         val request = Request.Builder().url(url).build()
+        userText.clear()
+        modelText.clear()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 webSocket.send(setup())
@@ -48,10 +56,21 @@ class NeviaLive(
     }
 
     fun stop() {
+        flushText()
         val old = socket
         socket = null
         old?.close(1000, null)
         audio.stop()
+    }
+
+    // जो text अभी तक अधूरा है, उसे भेज देते हैं
+    private fun flushText() {
+        val u = userText.toString().trim()
+        val m = modelText.toString().trim()
+        userText.clear()
+        modelText.clear()
+        if (u.isNotEmpty()) onLiveText("user", u)
+        if (m.isNotEmpty()) onLiveText("model", m)
     }
 
     private fun setup(): String {
@@ -87,6 +106,9 @@ class NeviaLive(
                 .put("model", "models/gemini-3.8-live")
                 .put("generationConfig", config)
                 .put("systemInstruction", instruction)
+                // आपकी आवाज़ और NEVIA की आवाज़ का text
+                .put("inputAudioTranscription", JSONObject())
+                .put("outputAudioTranscription", JSONObject())
                 .put("tools", tools())
         ).toString()
     }
@@ -139,10 +161,24 @@ class NeviaLive(
                 main.post { runTools(ws, calls) }
             }
             val content = data.optJSONObject("serverContent") ?: return
+
+            // आपकी बोली बात का text
+            content.optJSONObject("inputTranscription")?.optString("text")?.let {
+                if (it.isNotEmpty()) userText.append(it)
+            }
+            // NEVIA की बोली बात का text
+            content.optJSONObject("outputTranscription")?.optString("text")?.let {
+                if (it.isNotEmpty()) modelText.append(it)
+            }
+
             if (content.optBoolean("interrupted")) {
                 audio.flush()
                 main.post { if (ws === socket) onState(NeviaState.Listening) }
             }
+            if (content.optBoolean("turnComplete")) {
+                main.post { if (ws === socket) flushText() }
+            }
+
             val parts = content.optJSONObject("modelTurn")?.optJSONArray("parts") ?: return
             for (i in 0 until parts.length()) {
                 val sound = parts.getJSONObject(i).optJSONObject("inlineData") ?: continue
