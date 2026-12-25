@@ -42,6 +42,7 @@ fun HomeScreen(onKey: () -> Unit) {
     var turn by remember { mutableStateOf(0) }
     var showFiles by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
+    var showImage by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
     var showPerms by remember { mutableStateOf(false) }
@@ -56,6 +57,7 @@ fun HomeScreen(onKey: () -> Unit) {
         when (it) {
             "Files" -> showFiles = true
             "Create" -> showCreate = true
+            "Image" -> showImage = true
             "Chat" -> showChat = true
             else -> soon(it)
         }
@@ -242,6 +244,10 @@ fun HomeScreen(onKey: () -> Unit) {
     }
     if (showCreate) {
         CreateScreen(onBack = { showCreate = false })
+        return
+    }
+    if (showImage) {
+        ImageScreen(onBack = { showImage = false })
         return
     }
     if (showChat) {
