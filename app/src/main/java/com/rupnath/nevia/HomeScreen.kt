@@ -37,7 +37,6 @@ fun HomeScreen(onKey: () -> Unit) {
     var input by remember { mutableStateOf("") }
     var reply by remember { mutableStateOf("") }
     var state by remember { mutableStateOf(NeviaState.Idle) }
-    var liveOn by remember { mutableStateOf(false) }
     // हर नए काम का नया number, ताकि पुराना जवाब बाद में न बोले
     var turn by remember { mutableStateOf(0) }
     var showFiles by remember { mutableStateOf(false) }
@@ -51,8 +50,6 @@ fun HomeScreen(onKey: () -> Unit) {
     var settingsOpen by remember { mutableStateOf(false) }
     var attachOpen by remember { mutableStateOf(false) }
     var attached by remember { mutableStateOf<NeviaFile?>(null) }
-    // Live से आई website की बात
-    var createAsked by remember { mutableStateOf<String?>(null) }
     val open: (String) -> Unit = {
         when (it) {
             "Files" -> showFiles = true
@@ -65,52 +62,44 @@ fun HomeScreen(onKey: () -> Unit) {
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val cameraOn = NeviaCamera.isOpen
 
+    // Live की हालत अब service से आती है
+    val liveOn = NeviaOverlayService.liveOn
+    val liveState = NeviaOverlayService.state
+    val liveShown = liveOn ||
+        (liveState == NeviaState.Error && reply.isEmpty() && state == NeviaState.Idle)
+    val shownState = if (liveShown) liveState else state
+    val shownReply = if (liveShown) NeviaOverlayService.message else reply
+
     // पिछली बातचीत वापस लाना
     LaunchedEffect(Unit) { NeviaBrain.load(context) }
 
-    val live = remember {
-        NeviaLive(
-            context,
-            onState = {
-                state = it
-                reply = if (it == NeviaState.Speaking) "बोल रही हूँ..." else "सुन रही हूँ, Boss..."
-                // बबल की लहरें Live के साथ चलें
-                NeviaOrbView.liveState = if (it == NeviaState.Speaking) 2 else 1
-            },
-            onError = {
-                liveOn = false
-                state = NeviaState.Error
-                reply = it
-                NeviaOrbView.liveState = 0
-            },
-            // Live बातचीत का text सीधे chat history में जाता है
-            onLiveText = { role, text -> NeviaBrain.addLive(role, text) },
-            // website बनाने की बात मिली
-            onCreate = { createAsked = it }
-        )
+    LaunchedEffect(liveOn, liveState) {
+        NeviaOrbView.liveState = when {
+            !liveOn -> 0
+            liveState == NeviaState.Speaking -> 2
+            else -> 1
+        }
     }
 
     fun stopAll() {
         turn++
-        liveOn = false
-        live.stop()
+        NeviaOverlayService.finishLive()
         NeviaVoice.stop()
         state = NeviaState.Idle
         NeviaOrbView.liveState = 0
     }
 
-    // अब माइक दबाने से बबल नहीं आता; बबल सिर्फ़ ऐप से बाहर के काम पर चलेगा
     fun startLive() {
         stopAll()
-        val key = NeviaKey.load(context)
-        if (key == null) {
+        if (NeviaKey.load(context) == null) {
             onKey()
             return
         }
-        liveOn = true
-        state = NeviaState.Thinking
-        reply = "जुड़ रही हूँ..."
-        live.start(key)
+        reply = ""
+        if (NeviaAccessibilityService.active == null) {
+            toast("रोशनी के लिए NEVIA की Accessibility चालू करें")
+        }
+        NeviaOverlayService.start(context)
     }
 
     val permission = rememberLauncherForActivityResult(
@@ -135,7 +124,7 @@ fun HomeScreen(onKey: () -> Unit) {
 
     fun tapMic() {
         when {
-            liveOn -> {
+            NeviaOverlayService.liveOn -> {
                 stopAll()
                 reply = ""
             }
@@ -223,12 +212,15 @@ fun HomeScreen(onKey: () -> Unit) {
         )
     }
 
-    // Live ने website की बात दी: mic बंद करके Create खोलते हैं
+    // Live ने website की बात दी: Create खोलते हैं
+    val createAsked = NeviaOverlayService.createRequest
     LaunchedEffect(createAsked) {
         val asked = createAsked ?: return@LaunchedEffect
-        createAsked = null
-        stopAll()
+        NeviaOverlayService.createRequest = null
         reply = ""
+        showFiles = false
+        showImage = false
+        showChat = false
         CreateRequest.pending = asked
         showCreate = true
     }
@@ -236,7 +228,31 @@ fun HomeScreen(onKey: () -> Unit) {
     val view = LocalView.current
     SideEffect { view.keepScreenOn = liveOn }
 
-    // दूसरी screen खुलने पर Home हटता है, तो mic अपने आप बंद हो जाता है
+    // app से बाहर जाने पर Live चालू रहती है, कैमरा बंद होता है
+    DisposableEffect(Unit) {
+        val owner = context as? ComponentActivity
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                NeviaCamera.close()
+                if (!NeviaOverlayService.liveOn) stopAll()
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose {
+            owner?.lifecycle?.removeObserver(observer)
+        }
+    }
+
+    // दूसरी screen पर भी Live चालू; Chat और Voice का अपना mic/आवाज़ है, वहाँ बंद
+    val away = showFiles || showCreate || showImage || showChat ||
+        showNotes || showVoice || showPerms || showAdvPerms
+    LaunchedEffect(away, showChat, showVoice) {
+        if (away) {
+            NeviaCamera.close()
+            if (!NeviaOverlayService.liveOn || showChat || showVoice) stopAll()
+        }
+    }
+
     if (showFiles) {
         FilesScreen(onBack = { showFiles = false })
         return
@@ -270,27 +286,6 @@ fun HomeScreen(onKey: () -> Unit) {
         return
     }
 
-    // बाहर जाने पर Live चालू रहे; screen बदलने पर mic बंद
-    DisposableEffect(Unit) {
-        val owner = context as? ComponentActivity
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                // Live और बबल चालू हों तो आवाज़ चलती रहे, कैमरा बंद हो
-                if (liveOn && NeviaOverlayService.running) NeviaCamera.close() else stopAll()
-            }
-        }
-        NeviaBridge.stopLive = {
-            stopAll()
-            reply = ""
-        }
-        owner?.lifecycle?.addObserver(observer)
-        onDispose {
-            owner?.lifecycle?.removeObserver(observer)
-            NeviaBridge.stopLive = null
-            stopAll()
-        }
-    }
-
     Column(
         Modifier.fillMaxSize().neviaBackground().statusBarsPadding().imePadding()
     ) {
@@ -307,21 +302,21 @@ fun HomeScreen(onKey: () -> Unit) {
                         Modifier.fillMaxWidth().height(96.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SideWaves(state, Modifier.weight(1f))
-                        NeviaVisual(Modifier.width(120.dp).fillMaxHeight(), state)
-                        SideWaves(state, Modifier.weight(1f))
+                        SideWaves(shownState, Modifier.weight(1f))
+                        NeviaVisual(Modifier.width(120.dp).fillMaxHeight(), shownState)
+                        SideWaves(shownState, Modifier.weight(1f))
                     }
                 }
             } else {
                 if (!typing) HomeGreeting()
-                NeviaVisual(Modifier.fillMaxWidth().weight(1f), state)
+                NeviaVisual(Modifier.fillMaxWidth().weight(1f), shownState)
             }
-            if (reply.isNotEmpty()) {
+            if (shownReply.isNotEmpty()) {
                 Box(
                     Modifier.fillMaxWidth().heightIn(max = if (cameraOn) 70.dp else 110.dp)
                         .glass(20).verticalScroll(rememberScrollState()).padding(14.dp)
                 ) {
-                    Text(reply, color = Plum, fontSize = 15.sp)
+                    Text(shownReply, color = Plum, fontSize = 15.sp)
                 }
                 Spacer(Modifier.height(10.dp))
             }
@@ -361,7 +356,7 @@ fun HomeScreen(onKey: () -> Unit) {
                     { attachOpen = true },
                     { send() },
                     onMic = {
-                        if (liveOn) reply = ""
+                        if (NeviaOverlayService.liveOn) reply = ""
                         stopAll()
                     }
                 )
