@@ -34,6 +34,9 @@ object NeviaBridge {
 
 class NeviaOverlayService : Service() {
     companion object {
+        // बबल का साइज़ यहाँ से बदलें
+        private const val SIZE = 112
+
         @Volatile var running = false
             private set
 
@@ -48,6 +51,7 @@ class NeviaOverlayService : Service() {
 
     private lateinit var windows: WindowManager
     private var root: View? = null
+    private var actions: View? = null
     private var recognizer: SpeechRecognizer? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -66,7 +70,10 @@ class NeviaOverlayService : Service() {
             return START_NOT_STICKY
         }
         running = true
-        if (root == null && Settings.canDrawOverlays(this)) showBubble()
+        if (root == null) {
+            if (Settings.canDrawOverlays(this)) showBubble()
+            else toast("बबल के लिए Settings में Display over other apps चालू करें")
+        }
         return START_NOT_STICKY
     }
 
@@ -106,10 +113,11 @@ class NeviaOverlayService : Service() {
         val box = LinearLayout(this)
         box.gravity = Gravity.CENTER_VERTICAL
         val orb = NeviaOrbView(this)
-        box.addView(orb, LinearLayout.LayoutParams(dp(80), dp(80)))
+        box.addView(orb, LinearLayout.LayoutParams(dp(SIZE), dp(SIZE)))
 
         val bar = LinearLayout(this)
         bar.visibility = View.GONE
+        actions = bar
         fun button(icon: Int, name: String, onTap: () -> Unit) {
             val b = ImageButton(this)
             b.setImageResource(icon)
@@ -152,8 +160,8 @@ class NeviaOverlayService : Service() {
                     if (abs(dx) > dp(8) || abs(dy) > dp(8)) moved = true
                     if (moved) {
                         val screen = resources.displayMetrics
-                        params.x = (startX + dx.toInt()).coerceIn(0, screen.widthPixels - dp(80))
-                        params.y = (startY + dy.toInt()).coerceIn(0, screen.heightPixels - dp(80))
+                        params.x = (startX + dx.toInt()).coerceIn(0, screen.widthPixels - dp(SIZE))
+                        params.y = (startY + dy.toInt()).coerceIn(0, screen.heightPixels - dp(SIZE))
                         windows.updateViewLayout(box, params)
                     }
                 }
@@ -226,6 +234,7 @@ class NeviaOverlayService : Service() {
     }
 
     private fun stopAllWork() {
+        actions?.visibility = View.GONE
         release()
         NeviaBridge.stopLive?.invoke()
         NeviaAgent.stop()
