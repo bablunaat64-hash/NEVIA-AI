@@ -13,11 +13,13 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-// दिमाग: screen देखो -> Gemini से 1 काम पूछो -> करो -> जाँचो -> दोहराओ
+// दिमाग: screen देखो -> (साफ़ आदेश हो तो सीधे करो) -> Gemini से 1 काम पूछो -> करो -> जाँचो
 object NeviaAgent {
     private const val BASE = "https://generativelanguage.googleapis.com/v1beta/models/"
     private const val AUTO_STEPS = 15
     private const val STEP_STEPS = 5
+    private const val GAP_SHORT = 250L
+    private const val GAP_START = 500L
 
     private const val RULES =
         "You control an Android phone for the user. You receive the goal, mode, history, " +
@@ -74,7 +76,11 @@ object NeviaAgent {
                 NeviaSession.addStep("पिछली app नहीं खुली")
             }
         }
-        next(service, key, mine, 1500)
+
+        // साफ़ आदेश (scroll, back, home) हो तो Gemini से पूछे बिना सीधे करो
+        if (directCommand(service, key, mine, goal)) return "काम शुरू कर रही हूँ"
+
+        next(service, key, mine, GAP_START)
         return "काम शुरू कर रही हूँ"
     }
 
@@ -83,8 +89,45 @@ object NeviaAgent {
         NeviaSession.stop()
     }
 
-    private fun next(service: NeviaAccessibilityService, key: String, mine: Int, wait: Long = 600) {
+    private fun next(service: NeviaAccessibilityService, key: String, mine: Int, wait: Long = GAP_SHORT) {
         main.postDelayed({ step(service, key, mine) }, wait)
+    }
+
+    // सीधे आदेश: "स्क्रॉल करो", "नीचे करो", "ऊपर करो", "वापस जाओ", "होम जाओ"
+    private fun directCommand(
+        service: NeviaAccessibilityService, key: String, mine: Int, goal: String
+    ): Boolean {
+        val text = goal.lowercase().trim()
+        val action = when {
+            text.contains("स्क्रॉल") && (text.contains("ऊपर") || text.contains("up")) -> "scroll_up"
+            text.contains("स्क्रॉल") || text.contains("scroll") ||
+                text.contains("नीचे") && text.contains("कर") -> "scroll_down"
+            text == "वापस जाओ" || text == "back" -> "back"
+            text == "होम जाओ" || text == "home" -> "home"
+            else -> return false
+        }
+        NeviaSession.addStep("सीधा आदेश: $action")
+        when (action) {
+            "scroll_down" -> service.scroll(true) { result ->
+                if (mine != run) return@scroll
+                finishOrNext(service, key, mine, "scroll down: ${result.message}", true)
+            }
+            "scroll_up" -> service.scroll(false) { result ->
+                if (mine != run) return@scroll
+                finishOrNext(service, key, mine, "scroll up: ${result.message}", true)
+            }
+            "back" -> finishOrNext(service, key, mine, if (service.back()) "back दबाया" else "back नहीं हुआ", true)
+            "home" -> finishOrNext(service, key, mine, if (service.home()) "home गई" else "home नहीं हुआ", true)
+        }
+        return true
+    }
+
+    private fun finishOrNext(
+        service: NeviaAccessibilityService, key: String, mine: Int, note: String, done: Boolean
+    ) {
+        if (mine != run) return
+        NeviaSession.addStep(note)
+        if (done) finish("हो गया") else next(service, key, mine)
     }
 
     private fun step(service: NeviaAccessibilityService, key: String, mine: Int) {
@@ -96,7 +139,7 @@ object NeviaAgent {
         }
         val screen = service.snapshot()
         if (screen == null) {
-            next(service, key, mine, 1000)
+            next(service, key, mine, 500)
             return
         }
         if (NeviaSession.isStuck(screen.signature)) {
@@ -175,7 +218,12 @@ object NeviaAgent {
                     JSONObject().put("role", "user").put("parts", parts(input.toString()))
                 )
             )
-            .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+            .put(
+                "generationConfig",
+                JSONObject()
+                    .put("responseMimeType", "application/json")
+                    .put("maxOutputTokens", 256)
+            )
             .toString()
     }
 
