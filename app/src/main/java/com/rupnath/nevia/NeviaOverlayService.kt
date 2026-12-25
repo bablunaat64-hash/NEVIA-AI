@@ -98,6 +98,12 @@ class NeviaOverlayService : Service() {
         }
     }
 
+    // हालत बदले तो रोशनी भी बदले
+    private fun show(new: NeviaState) {
+        state = new
+        NeviaVoiceLight.show(new)
+    }
+
     private fun begin() {
         val key = NeviaKey.load(this)
         if (key == null) {
@@ -107,20 +113,20 @@ class NeviaOverlayService : Service() {
         NeviaVoice.stop()
         tries = 0
         liveOn = true
-        state = NeviaState.Thinking
+        show(NeviaState.Thinking)
         message = "जुड़ रही हूँ..."
         live = NeviaLive(
             applicationContext,
             onState = {
                 if (it == NeviaState.Listening) tries = 0
-                state = it
+                show(it)
                 message = if (it == NeviaState.Speaking) "बोल रही हूँ..." else "सुन रही हूँ, Boss..."
             },
             onError = { error ->
                 // connection टूटे तो 3 बार दोबारा जोड़ो
                 if (tries < MAX_RETRY) {
                     tries++
-                    state = NeviaState.Thinking
+                    show(NeviaState.Thinking)
                     message = "दोबारा जुड़ रही हूँ..."
                     handler.postDelayed({ live?.start(key) }, 1500)
                 } else {
@@ -145,6 +151,7 @@ class NeviaOverlayService : Service() {
         live = null
         liveOn = false
         state = if (error.isEmpty()) NeviaState.Idle else NeviaState.Error
+        NeviaVoiceLight.hide()
         message = error
         if (error.isEmpty()) NeviaAgent.stop()
         NeviaBridge.stopLive?.invoke()
@@ -157,6 +164,7 @@ class NeviaOverlayService : Service() {
         live?.stop()
         live = null
         liveOn = false
+        NeviaVoiceLight.hide()
         running = false
         instance = null
         super.onDestroy()
