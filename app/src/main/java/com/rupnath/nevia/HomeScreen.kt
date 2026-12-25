@@ -72,11 +72,14 @@ fun HomeScreen(onKey: () -> Unit) {
             onState = {
                 state = it
                 reply = if (it == NeviaState.Speaking) "बोल रही हूँ..." else "सुन रही हूँ, Boss..."
+                // बबल की लहरें Live के साथ चलें
+                NeviaOrbView.liveState = if (it == NeviaState.Speaking) 2 else 1
             },
             onError = {
                 liveOn = false
                 state = NeviaState.Error
                 reply = it
+                NeviaOrbView.liveState = 0
             },
             // Live बातचीत का text सीधे chat history में जाता है
             onLiveText = { role, text -> NeviaBrain.addLive(role, text) },
@@ -91,6 +94,7 @@ fun HomeScreen(onKey: () -> Unit) {
         live.stop()
         NeviaVoice.stop()
         state = NeviaState.Idle
+        NeviaOrbView.liveState = 0
     }
 
     fun startLive() {
@@ -101,6 +105,8 @@ fun HomeScreen(onKey: () -> Unit) {
             return
         }
         liveOn = true
+        // बाहर जाने पर भी Live चालू रखने वाली service
+        NeviaOverlayService.start(context)
         state = NeviaState.Thinking
         reply = "जुड़ रही हूँ..."
         live.start(key)
@@ -259,15 +265,23 @@ fun HomeScreen(onKey: () -> Unit) {
         return
     }
 
-    // App से बाहर जाने या screen बदलने पर mic बंद
+    // बाहर जाने पर Live चालू रहे; screen बदलने पर mic बंद
     DisposableEffect(Unit) {
         val owner = context as? ComponentActivity
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) stopAll()
+            if (event == Lifecycle.Event.ON_STOP) {
+                // Live और service चालू हों तो आवाज़ चलती रहे, कैमरा बंद हो
+                if (liveOn && NeviaOverlayService.running) NeviaCamera.close() else stopAll()
+            }
+        }
+        NeviaBridge.stopLive = {
+            stopAll()
+            reply = ""
         }
         owner?.lifecycle?.addObserver(observer)
         onDispose {
             owner?.lifecycle?.removeObserver(observer)
+            NeviaBridge.stopLive = null
             stopAll()
         }
     }
@@ -279,6 +293,7 @@ fun HomeScreen(onKey: () -> Unit) {
             Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)
         ) {
             HomeHeader(onMenu = { settingsOpen = true }, onBell = { showNotes = true })
+            if (!typing && !cameraOn) NeviaBubbleCard()
             if (cameraOn) {
                 Spacer(Modifier.height(8.dp))
                 CameraPanel(Modifier.weight(1f))
