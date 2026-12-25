@@ -24,6 +24,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import kotlin.math.abs
 
@@ -53,6 +54,8 @@ class NeviaOverlayService : Service() {
     private var root: View? = null
     private var actions: View? = null
     private var recognizer: SpeechRecognizer? = null
+    // नीचे बीच में दिखने वाला बंद करने वाला X
+    private var closeZone: View? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -140,6 +143,30 @@ class NeviaOverlayService : Service() {
         button(R.drawable.ic_bubble_stop, "रोको") { stopAllWork() }
         box.addView(bar)
 
+        // नीचे बीच का X: बबल को खींचकर यहाँ छोड़ें तो बबल बंद हो
+        val close = TextView(this).apply {
+            text = "✕"
+            textSize = 28f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#CCB0C4FF"))
+            }
+            visibility = View.GONE
+        }
+        val closeParams = WindowManager.LayoutParams(
+            dp(80), dp(80),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }
+        windows.addView(close, closeParams)
+        closeZone = close
+
         var downX = 0f
         var downY = 0f
         var startX = 0
@@ -157,7 +184,10 @@ class NeviaOverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX
                     val dy = e.rawY - downY
-                    if (abs(dx) > dp(8) || abs(dy) > dp(8)) moved = true
+                    if (abs(dx) > dp(8) || abs(dy) > dp(8)) {
+                        moved = true
+                        close.visibility = View.VISIBLE
+                    }
                     if (moved) {
                         val screen = resources.displayMetrics
                         params.x = (startX + dx.toInt()).coerceIn(0, screen.widthPixels - dp(SIZE))
@@ -166,7 +196,13 @@ class NeviaOverlayService : Service() {
                     }
                 }
                 MotionEvent.ACTION_UP -> {
+                    close.visibility = View.GONE
                     if (moved) {
+                        if (isOverCloseZone(params)) {
+                            // X पर छोड़ा: बबल और सर्विस बंद
+                            stopBubbleCompletely()
+                            return@setOnTouchListener true
+                        }
                         prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
                     } else {
                         bar.visibility =
@@ -178,6 +214,25 @@ class NeviaOverlayService : Service() {
         }
         windows.addView(box, params)
         root = box
+    }
+
+    // बबल का केंद्र नीचे X के इलाके में है या नहीं
+    private fun isOverCloseZone(params: WindowManager.LayoutParams): Boolean {
+        val metrics = resources.displayMetrics
+        val centerX = params.x + dp(SIZE) / 2
+        val centerY = params.y + dp(SIZE) / 2
+        val zoneCenterX = metrics.widthPixels / 2
+        val zoneTop = metrics.heightPixels - dp(200)
+        val inX = abs(centerX - zoneCenterX) < dp(70)
+        val inY = centerY > zoneTop
+        return inX && inY
+    }
+
+    // बबल, X और सर्विस तीनों बंद, और Live भी रुके
+    private fun stopBubbleCompletely() {
+        NeviaBridge.stopLive?.invoke()
+        stopAllWork()
+        stopSelf()
     }
 
     private fun toast(text: String) {
@@ -245,6 +300,8 @@ class NeviaOverlayService : Service() {
         release()
         root?.let { windows.removeView(it) }
         root = null
+        closeZone?.let { windows.removeView(it) }
+        closeZone = null
         super.onDestroy()
     }
 }
