@@ -65,6 +65,9 @@ object NeviaAgent {
         usedRecipes.clear()
         NeviaSession.start(goal, mode)
 
+        // ऐप से बाहर का काम शुरू हो रहा है, इसलिए बबल दिखाते हैं
+        NeviaOverlayService.start(context)
+
         // पिछली app वापस सामने लाते हैं
         val last = NeviaSession.lastActivePackage
         if (last.isNotEmpty()) {
