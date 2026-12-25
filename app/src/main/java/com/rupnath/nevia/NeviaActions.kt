@@ -496,6 +496,10 @@ object NeviaActions {
 
         val start = manager.getLaunchIntentForPackage(app.first.activityInfo.packageName)
             ?: return null
+        // किसी दूसरी app को खोलने पर बबल दिखाते हैं, ताकि आप उससे माइक/पीछे/रोको चला सकें
+        if (app.first.activityInfo.packageName != context.packageName) {
+            NeviaOverlayService.start(context)
+        }
         context.startActivity(start)
         return "${app.first.loadLabel(manager)} खोल रही हूँ"
     }
