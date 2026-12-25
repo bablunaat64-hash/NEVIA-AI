@@ -99,6 +99,7 @@ fun HomeScreen(onKey: () -> Unit) {
         NeviaOrbView.liveState = 0
     }
 
+    // अब माइक दबाने से बबल नहीं आता; बबल सिर्फ़ ऐप से बाहर के काम पर चलेगा
     fun startLive() {
         stopAll()
         val key = NeviaKey.load(context)
@@ -107,8 +108,6 @@ fun HomeScreen(onKey: () -> Unit) {
             return
         }
         liveOn = true
-        // बाहर जाने पर भी Live चालू रखने वाली service
-        NeviaOverlayService.start(context)
         state = NeviaState.Thinking
         reply = "जुड़ रही हूँ..."
         live.start(key)
@@ -276,7 +275,7 @@ fun HomeScreen(onKey: () -> Unit) {
         val owner = context as? ComponentActivity
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                // Live और service चालू हों तो आवाज़ चलती रहे, कैमरा बंद हो
+                // Live और बबल चालू हों तो आवाज़ चलती रहे, कैमरा बंद हो
                 if (liveOn && NeviaOverlayService.running) NeviaCamera.close() else stopAll()
             }
         }
