@@ -43,6 +43,7 @@ fun HomeScreen(onKey: () -> Unit) {
     var showCreate by remember { mutableStateOf(false) }
     var showImage by remember { mutableStateOf(false) }
     var showYaadein by remember { mutableStateOf(false) }
+    var showAssistant by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
     var showPerms by remember { mutableStateOf(false) }
@@ -58,6 +59,7 @@ fun HomeScreen(onKey: () -> Unit) {
             "Image" -> showImage = true
             "Chat" -> showChat = true
             "Yaadein" -> showYaadein = true
+            "Assistant" -> showAssistant = true
             else -> soon(it)
         }
     }
@@ -224,6 +226,7 @@ fun HomeScreen(onKey: () -> Unit) {
         showImage = false
         showChat = false
         showYaadein = false
+        showAssistant = false
         CreateRequest.pending = asked
         showCreate = true
     }
@@ -248,7 +251,7 @@ fun HomeScreen(onKey: () -> Unit) {
 
     // दूसरी screen पर भी Live चालू; Chat और Voice का अपना mic/आवाज़ है, वहाँ बंद
     val away = showFiles || showCreate || showImage || showChat ||
-        showNotes || showVoice || showPerms || showAdvPerms || showYaadein
+        showNotes || showVoice || showPerms || showAdvPerms || showYaadein || showAssistant
     LaunchedEffect(away, showChat, showVoice) {
         if (away) {
             NeviaCamera.close()
@@ -262,6 +265,17 @@ fun HomeScreen(onKey: () -> Unit) {
     }
     if (showCreate) {
         CreateScreen(onBack = { showCreate = false })
+        return
+    }
+    if (showAssistant) {
+        AssistantScreen(
+            onBack = { showAssistant = false },
+            onOpen = { showAssistant = false; open(it) },
+            onMenu = { showAssistant = false; settingsOpen = true },
+            onBell = { showAssistant = false; showNotes = true },
+            onMic = { tapMic() },
+            liveOn = liveOn
+        )
         return
     }
     if (showYaadein) {
