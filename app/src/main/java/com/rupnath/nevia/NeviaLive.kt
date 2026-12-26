@@ -137,6 +137,8 @@ class NeviaLive(
             " The app shows a 3D particle hologram. Whenever your answer is about something " +
             "that can be pictured, call show_scene first, without mentioning it, then answer. " +
             "Match what is being said, including how things move. " +
+            "The user sees your animated face. Call laugh only when something is really " +
+            "funny, such as a joke, without mentioning it. Never laugh at sad or serious things. " +
             NeviaPersona.prompt(context) +
             "Speak in this personality before and after every task and while using the " +
             "camera. Its reply length preference replaces the short-reply rule above." +
@@ -211,11 +213,17 @@ class NeviaLive(
                 "Use one emoji per item and side-view emoji for things that travel. " +
                 "Examples: '🐕:right|🏠:still', '☀️:still|🌍:orbit', '💧:fall', '❤️:beat'"
         )
+        val laugh = function(
+            "laugh",
+            "Makes your on-screen face laugh",
+            "reason",
+            "A few words about what is funny"
+        )
         return JSONArray().put(
             JSONObject().put(
                 "functionDeclarations",
                 JSONArray().put(phone).put(search).put(camera).put(create)
-                    .put(screenStep).put(screenTask).put(scene)
+                    .put(screenStep).put(screenTask).put(scene).put(laugh)
             )
         )
     }
@@ -284,6 +292,10 @@ class NeviaLive(
             val call = calls.getJSONObject(i)
             val args = call.optJSONObject("args")
             when (call.optString("name")) {
+                "laugh" -> {
+                    FaceMood.laugh()
+                    respond(ws, call, "ok")
+                }
                 "show_scene" -> {
                     HologramState.emoji = args?.optString("scene").orEmpty()
                     respond(ws, call, "ok")
