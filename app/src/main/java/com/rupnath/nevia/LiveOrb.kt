@@ -200,7 +200,8 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
 
         // हालत बदलने पर रंग, ऊर्जा और गति धीरे-धीरे बदलते हैं
         val state = target
-        val goal = lookOf(state)
+        val exec = NeviaLevels.isExecuting()
+        val goal = if (exec) Look(0.95f, 0.05f, 3.2f, OrbViolet, OrbCyan) else lookOf(state)
         val k = (dt * 3.5f).coerceAtMost(1f)
         energy += (goal.energy - energy) * k
         pulseAmp += (goal.pulse - pulseAmp) * k
@@ -230,6 +231,8 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         // 1. घूमते rings (सबसे पीछे)
         drawRing(t, 72f, -18f, t * 22f, colA, 0f)
         drawRing(t, 84f, 35f, -t * 16f, colB, 2.1f)
+        // Executing में एक तेज़ अतिरिक्त ring
+        if (exec) drawRing(t, 60f, 20f, -t * 40f, OrbCyan, 4.0f)
         // 2. मुख्य glass orb
         drawSphere(t, pulse, glowEnergy)
         // 3. चक्कर काटते कण
