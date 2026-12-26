@@ -123,7 +123,7 @@ fun AssistantScreen(
                 )
             }
         }
-        NeviaNavBar(onMic = onMic, liveOn = liveOn, onSoon = onOpen)
+        NeviaNavBar(onMic = onMic, liveOn = liveOn, current = "Assistant", onSoon = onOpen)
     }
 
     if (customize) {
