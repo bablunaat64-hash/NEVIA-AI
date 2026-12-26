@@ -37,6 +37,10 @@ private val OrbPink = floatArrayOf(0.96f, 0.24f, 0.95f)
 private val OrbViolet = floatArrayOf(0.55f, 0.22f, 1.0f)
 private val OrbAmber = floatArrayOf(1.0f, 0.72f, 0.30f)
 
+// सारे होलोग्राम इसी theme के रंग में
+private val HoloBlue = floatArrayOf(0.30f, 0.65f, 1.0f)
+private val HoloPink = floatArrayOf(0.85f, 0.35f, 1.0f)
+
 private class Look(
     val energy: Float,
     val pulse: Float,
@@ -254,8 +258,8 @@ private class LiveOrbRenderer(res: android.content.res.Resources) : GLSurfaceVie
         pulseAmp += (goal.pulse - pulseAmp) * k
         speed += (goal.speed - speed) * k
         for (i in 0..2) {
-            colA[i] += (goal.a[i] - colA[i]) * k
-            colB[i] += (goal.b[i] - colB[i]) * k
+            colA[i] += (HoloBlue[i] - colA[i]) * k
+            colB[i] += (HoloPink[i] - colB[i]) * k
         }
 
         // असली आवाज़ का level: Listening में mic, Speaking में speaker
@@ -294,9 +298,10 @@ private class LiveOrbRenderer(res: android.content.res.Resources) : GLSurfaceVie
             val open = if (state == NeviaState.Speaking) (level * 1.8f).coerceIn(0f, 1f) else 0f
             face.drawFace(vp, t, open)
             drawBase(t)
-            drawRing(t, 14f, -8f, t * 22f, colA, 0f)
-            drawRing(t, 20f, 10f, -t * 16f, colB, 2.1f)
-            if (exec) drawRing(t, 30f, 20f, -t * 40f, OrbCyan, 4.0f)
+            drawRing(t, 14f, -10f, t * 22f, colB, 0f)
+            drawRing(t, 18f, 12f, -t * 16f, colA, 2.1f)
+            drawRing(t, 8f, 0f, t * 30f, colB, 4.2f)
+            if (exec) drawRing(t, 30f, 20f, -t * 40f, HoloBlue, 4.0f)
         }
         // 3. चक्कर काटते कण
         drawParticles(t)
@@ -539,15 +544,18 @@ void main() {
         vec3 Le = normalize(vec3(-0.5, 0.4, 0.8));
         float lit = 0.25 + 0.85 * max(dot(n, Le), 0.0);
         float atmo = pow(1.0 - facing, 3.0);
-        gl_FragColor = vec4(surf * lit + vec3(0.2, 0.5, 1.0) * atmo, 1.0);
+        float lum = dot(surf, vec3(0.3, 0.6, 0.1)) * lit;
+        vec3 holo = mix(vec3(0.14, 0.08, 0.55), vec3(0.50, 0.75, 1.0), clamp(lum * 1.6, 0.0, 1.0));
+        holo = mix(holo, vec3(0.90, 0.45, 1.0), isLand * 0.45);
+        gl_FragColor = vec4(holo + vec3(0.6, 0.4, 1.0) * atmo, 1.0);
         return;
     }
     // सूरज मोड: चमकती सतह और corona
     if (uMode > 1.5) {
         float g = vnoise(n * 4.0 + vec3(uTime * 0.3)) * 0.6 + vnoise(n * 9.0 - vec3(uTime * 0.5)) * 0.4;
-        vec3 sunCol = mix(vec3(1.0, 0.45, 0.05), vec3(1.0, 0.92, 0.45), g);
+        vec3 sunCol = mix(vec3(0.45, 0.15, 0.85), vec3(0.95, 0.75, 1.0), g);
         float corona = pow(1.0 - facing, 2.0);
-        gl_FragColor = vec4(sunCol + vec3(1.0, 0.5, 0.1) * corona * 1.5, 1.0);
+        gl_FragColor = vec4(sunCol + vec3(0.5, 0.4, 1.0) * corona * 1.5, 1.0);
         return;
     }
     float rim = pow(1.0 - facing, 2.5);
