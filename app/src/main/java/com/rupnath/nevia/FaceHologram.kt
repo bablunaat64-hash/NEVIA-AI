@@ -18,6 +18,7 @@ class FaceHologram(private val res: Resources) {
     private var back = 0
     private var face = 0
     private var texture = 0
+    private val points = FacePoints()
 
     fun create() {
         back = program(BACK_VS, BACK_FS)
@@ -34,6 +35,7 @@ class FaceHologram(private val res: Resources) {
         val options = BitmapFactory.Options().apply { inScaled = false }
         val bmp = BitmapFactory.decodeResource(res, R.raw.nevia_face, options) ?: return
         GLUtils.texImage2D(t, 0, bmp, 0)
+        points.create(bmp)
         bmp.recycle()
     }
 
@@ -51,7 +53,7 @@ class FaceHologram(private val res: Resources) {
         if (face == 0) return
         Matrix.setIdentityM(model, 0)
         Matrix.translateM(model, 0, sin(time * 0.4f) * 0.03f, 0.2f + sin(time * 1.3f) * 0.02f, 0f)
-        Matrix.rotateM(model, 0, sin(time * 0.5f) * 7f, 0f, 1f, 0f)
+        Matrix.rotateM(model, 0, sin(time * 0.5f) * 3f, 0f, 1f, 0f)
         Matrix.scaleM(model, 0, 1.45f, 1.45f, 1f)
         Matrix.multiplyMM(mvp, 0, vp, 0, model, 0)
 
@@ -63,6 +65,8 @@ class FaceHologram(private val res: Resources) {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(face, "uTex"), 0)
         drawQuad(face)
+        // ऊपर बारीक 3D कण
+        points.draw(mvp, time, open)
     }
 
     private fun drawQuad(p: Int) {
@@ -89,6 +93,7 @@ class FaceHologram(private val res: Resources) {
     }
 
     fun release() {
+        points.release()
         if (back != 0) GLES20.glDeleteProgram(back)
         if (face != 0) GLES20.glDeleteProgram(face)
         if (texture != 0) GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
@@ -157,8 +162,9 @@ void main() {
     float line = fract(gl_FragCoord.y / 9.0 + uScroll);
     c *= 0.85 + 0.15 * step(0.4, line);
     c *= 1.0 - smoothstep(0.82, 1.0, vUv.y);
+    c *= 0.55;
     float a = max(c.r, max(c.g, c.b));
-    if (a < 0.06) discard;
+    if (a < 0.04) discard;
     gl_FragColor = vec4(c, a);
 }
 """
