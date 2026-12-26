@@ -190,7 +190,8 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
             file = file,
             onPiece = { piece ->
                 streaming = (streaming ?: "") + piece
-            }
+            },
+            persona = true
         )
     }
 
