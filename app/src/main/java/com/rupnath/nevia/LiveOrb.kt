@@ -22,6 +22,11 @@ object LiveOrbConfig {
     const val USE_GL_ORB = true
 }
 
+// AI का चुना हुआ आकार (खाली हो तो शब्दों से पहचान होगी)
+object HologramState {
+    @Volatile var emoji: String = ""
+}
+
 private const val PI_F = 3.1415927f
 private const val TWO_PI = 6.2831855f
 
@@ -48,13 +53,35 @@ private fun lookOf(s: NeviaState): Look = when (s) {
     NeviaState.Error -> Look(0.25f, 0.01f, 0.4f, OrbAmber, OrbPink)
 }
 
+// जवाब के पूरे शब्द ("sunday" को "sun" न समझे)
+private fun wordsOf(): Set<String> =
+    NeviaOverlayService.message.lowercase()
+        .split(Regex("[\\s.,!?।:;\"'()\\-]+"))
+        .toSet()
+
 // Live में बात किस विषय की है: 0 = NEVIA orb, 1 = पृथ्वी, 2 = सूरज
-private fun topicOf(): Float {
-    val text = NeviaOverlayService.message.lowercase()
+private fun topicOf(words: Set<String>): Float {
+    fun has(vararg w: String) = w.any { it in words }
     return when {
-        text.contains("पृथ्वी") || text.contains("earth") -> 1f
-        text.contains("सूरज") || text.contains("सूर्य") || text.contains("sun") -> 2f
+        has("पृथ्वी", "earth") -> 1f
+        has("सूरज", "सूर्य", "sun") -> 2f
         else -> 0f
+    }
+}
+
+// कणों वाला आकार: खाली = कोई आकार नहीं
+private fun emojiOf(words: Set<String>): String {
+    if (HologramState.emoji.isNotBlank()) return HologramState.emoji
+    fun has(vararg w: String) = w.any { it in words }
+    return when {
+        has("दिल", "heart") -> "❤️"
+        has("कुत्ता", "कुत्ते", "dog") -> "🐶"
+        has("कार", "गाड़ी", "car") -> "🚗"
+        has("घर", "house", "home") -> "🏠"
+        has("फूल", "flower") -> "🌸"
+        has("फ़ोन", "फोन", "phone") -> "📱"
+        has("संगीत", "गाना", "गाने", "music", "song") -> "🎵"
+        else -> ""
     }
 }
 
@@ -104,6 +131,8 @@ class LiveOrbView(context: Context) : GLSurfaceView(context) {
 private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Renderer {
     // HomeScreen से आई हालत (UI thread से लिखी जाती है)
     @Volatile var target: NeviaState = NeviaState.Idle
+
+    private val hologram = HologramLayer(density)
 
     private var sphereProg = 0
     private var ringProg = 0
@@ -189,6 +218,8 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         particleCount = particles.size / 4
         particleBuf = floatBuffer(particles)
 
+        hologram.create()
+
         lastNs = 0L
         ready = true
     }
@@ -240,15 +271,22 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         val glowEnergy = (energy + level * 0.35f).coerceAtMost(1.2f)
 
         // बात का विषय (Listening में NEVIA orb ही रहेगा)
-        val topic = if (state == NeviaState.Listening) 0f else topicOf()
+        val listening = state == NeviaState.Listening
+        val words = if (listening) emptySet() else wordsOf()
+        val topic = topicOf(words)
+        val emoji = if (listening || topic > 0f) "" else emojiOf(words)
 
         // 1. घूमते rings (सबसे पीछे)
         drawRing(t, 72f, -18f, t * 22f, colA, 0f)
         drawRing(t, 84f, 35f, -t * 16f, colB, 2.1f)
         // Executing में एक तेज़ अतिरिक्त ring
         if (exec) drawRing(t, 60f, 20f, -t * 40f, OrbCyan, 4.0f)
-        // 2. मुख्य glass orb
-        drawSphere(t, pulse, glowEnergy, topic)
+        // 2. आकार हो तो कणों का hologram, वरना glass orb
+        if (emoji.isEmpty()) {
+            drawSphere(t, pulse, glowEnergy, topic)
+        } else {
+            hologram.draw(vp, emoji, dt, t, level, colA)
+        }
         // 3. चक्कर काटते कण
         drawParticles(t)
     }
@@ -317,6 +355,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
 
     // Live बंद होने पर GL संसाधन छोड़ना
     fun release() {
+        hologram.release()
         if (sphereProg != 0) GLES20.glDeleteProgram(sphereProg)
         if (ringProg != 0) GLES20.glDeleteProgram(ringProg)
         if (particleProg != 0) GLES20.glDeleteProgram(particleProg)
