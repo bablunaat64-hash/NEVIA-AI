@@ -87,7 +87,7 @@ class HologramLayer(private val density: Float) {
             var x = (i - (items.size - 1) / 2f) * floatArrayOf(0f, 1.15f, 0.8f)[items.size - 1]
             var y = 0f
             var z = 0f
-            var turn = sin(t * 0.6f) * 25f
+            var turn = sin(t * 0.6f) * 12f
             var roll = 0f
             var flip = 1f
             val step = (t * 0.35f) % 1f // 0 से 1 तक बार-बार
@@ -129,7 +129,7 @@ class HologramLayer(private val density: Float) {
         val e = slot.mix * slot.mix * (3f - 2f * slot.mix)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(prog, "uMix"), e)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(prog, "uBurst"), sin(e * PI.toFloat()))
-        val dot = 3.5f * density * size.coerceIn(0.5f, 1f)
+        val dot = 1.9f * density * size.coerceIn(0.5f, 1f)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(prog, "uSize"), dot)
         GLES20.glUniform3f(GLES20.glGetUniformLocation(prog, "uTint"), tint[0], tint[1], tint[2])
 
@@ -174,7 +174,7 @@ void main() {
     vec3 p = mix(aFrom, aTo, uMix);
     vec3 s = vec3(sin(aFrom.x * 37.0), sin(aTo.y * 53.0), sin(aTo.x * 29.0));
     p += s * uBurst * 0.5;
-    vCol = mix(mix(aFromCol, aToCol, uMix), uTint, 0.55) * 0.85 + 0.15;
+    vCol = mix(mix(aFromCol, aToCol, uMix), uTint, 0.08);
     gl_Position = uMVP * vec4(p, 1.0);
     gl_PointSize = uSize;
 }
@@ -187,9 +187,9 @@ uniform float uGap;
 uniform float uFlicker;
 void main() {
     float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
-    float a = (1.0 - smoothstep(0.3, 1.0, d)) * 0.85;
+    float a = (1.0 - smoothstep(0.6, 1.0, d)) * 0.95;
     float line = fract(gl_FragCoord.y / uGap + uScroll);
-    a *= (0.55 + 0.45 * step(0.4, line)) * uFlicker;
+    a *= (0.80 + 0.20 * step(0.4, line)) * uFlicker;
     gl_FragColor = vec4(vCol * a, a);
 }
 """
