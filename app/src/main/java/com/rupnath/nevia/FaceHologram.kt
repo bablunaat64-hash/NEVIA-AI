@@ -111,14 +111,24 @@ precision mediump float;
 varying vec2 vP;
 uniform float uPulse;
 void main() {
-    vec2 q = vP * vP;
-    float d = sqrt(sqrt(dot(q, q)));
-    float a = 1.0 - smoothstep(0.65, 1.0, d);
-    float h = clamp((vP.y + 0.75) / 1.0, 0.0, 1.0);
-    float width = 0.04 + h * 0.4;
-    float beam = (1.0 - smoothstep(0.0, width, abs(vP.x))) * (1.0 - h) * step(-0.75, vP.y);
-    vec3 light = mix(vec3(0.2, 0.8, 1.0), vec3(0.5, 0.2, 1.0), h) * beam * 0.8 * uPulse;
-    gl_FragColor = vec4((vec3(0.01, 0.0, 0.05) + light) * a, a);
+    // मुलायम बैंगनी चमक, जो किनारों पर app के background में घुल जाती है
+    float r = length(vec2(vP.x, vP.y - 0.08));
+    float a = (1.0 - smoothstep(0.35, 0.98, r)) * 0.96;
+    vec3 col = mix(vec3(0.20, 0.08, 0.62), vec3(0.47, 0.32, 0.90), smoothstep(0.2, 0.9, r));
+    // projector से उठती रोशनी
+    float h = clamp((vP.y + 0.76) / 1.0, 0.0, 1.0);
+    float width = 0.06 + h * 0.45;
+    float beam = (1.0 - smoothstep(0.0, width, abs(vP.x))) * (1.0 - h) * step(-0.76, vP.y);
+    // गोल projector platform
+    float d = length(vec2(vP.x / 0.44, (vP.y + 0.76) / 0.11));
+    float disc = 1.0 - smoothstep(0.92, 1.0, d);
+    float rim = exp(-abs(d - 1.0) * 18.0) + exp(-abs(d - 0.65) * 22.0) * 0.8;
+    float core = exp(-d * d * 8.0);
+    col = mix(col, vec3(0.14, 0.10, 0.55), disc);
+    col += vec3(0.30, 0.60, 1.0) * beam * 0.9 * uPulse;
+    col += (vec3(0.75, 0.35, 1.0) * rim + vec3(0.55, 0.90, 1.0) * core) * uPulse;
+    a = max(a, max(disc, min(rim, 1.0)));
+    gl_FragColor = vec4(min(col, vec3(1.0)) * a, a);
 }
 """
         const val FACE_VS = """
