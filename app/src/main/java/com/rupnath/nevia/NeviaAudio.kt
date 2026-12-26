@@ -36,6 +36,15 @@ object NeviaLevels {
         mic = 0f
         speak = 0f
     }
+
+    // फ़ोन का काम चलने पर orb कुछ देर Executing दिखाता है
+    @Volatile var executingUntil = 0L
+
+    fun markExecuting() {
+        executingUntil = System.currentTimeMillis() + 1500L
+    }
+
+    fun isExecuting(): Boolean = System.currentTimeMillis() < executingUntil
 }
 
 class NeviaAudio(context: Context) {
