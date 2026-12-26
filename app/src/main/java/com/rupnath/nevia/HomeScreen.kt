@@ -42,6 +42,7 @@ fun HomeScreen(onKey: () -> Unit) {
     var showFiles by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
     var showImage by remember { mutableStateOf(false) }
+    var showYaadein by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
     var showPerms by remember { mutableStateOf(false) }
@@ -56,6 +57,7 @@ fun HomeScreen(onKey: () -> Unit) {
             "Create" -> showCreate = true
             "Image" -> showImage = true
             "Chat" -> showChat = true
+            "Yaadein" -> showYaadein = true
             else -> soon(it)
         }
     }
@@ -221,6 +223,7 @@ fun HomeScreen(onKey: () -> Unit) {
         showFiles = false
         showImage = false
         showChat = false
+        showYaadein = false
         CreateRequest.pending = asked
         showCreate = true
     }
@@ -245,7 +248,7 @@ fun HomeScreen(onKey: () -> Unit) {
 
     // दूसरी screen पर भी Live चालू; Chat और Voice का अपना mic/आवाज़ है, वहाँ बंद
     val away = showFiles || showCreate || showImage || showChat ||
-        showNotes || showVoice || showPerms || showAdvPerms
+        showNotes || showVoice || showPerms || showAdvPerms || showYaadein
     LaunchedEffect(away, showChat, showVoice) {
         if (away) {
             NeviaCamera.close()
@@ -259,6 +262,10 @@ fun HomeScreen(onKey: () -> Unit) {
     }
     if (showCreate) {
         CreateScreen(onBack = { showCreate = false })
+        return
+    }
+    if (showYaadein) {
+        YaadeinScreen(onBack = { showYaadein = false })
         return
     }
     if (showImage) {
