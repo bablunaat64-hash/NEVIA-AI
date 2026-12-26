@@ -48,6 +48,16 @@ private fun lookOf(s: NeviaState): Look = when (s) {
     NeviaState.Error -> Look(0.25f, 0.01f, 0.4f, OrbAmber, OrbPink)
 }
 
+// Live में बात किस विषय की है: 0 = NEVIA orb, 1 = पृथ्वी, 2 = सूरज
+private fun topicOf(): Float {
+    val text = NeviaOverlayService.message.lowercase()
+    return when {
+        text.contains("पृथ्वी") || text.contains("earth") -> 1f
+        text.contains("सूरज") || text.contains("सूर्य") || text.contains("sun") -> 2f
+        else -> 0f
+    }
+}
+
 // Live के समय नया 3D orb, बाकी समय पुराना visual
 @Composable
 fun LiveAwareVisual(live: Boolean, modifier: Modifier, state: NeviaState) {
@@ -106,7 +116,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
     private var particleCount = 0
 
     private var sPos = 0; private var sMvp = 0; private var sTime = 0
-    private var sColA = 0; private var sColB = 0; private var sEnergy = 0
+    private var sColA = 0; private var sColB = 0; private var sEnergy = 0; private var sMode = 0
     private var rPos = 0; private var rUv = 0; private var rMvp = 0
     private var rTime = 0; private var rColor = 0; private var rSeed = 0
     private var pParam = 0; private var pMvp = 0; private var pTime = 0; private var pScale = 0
@@ -151,6 +161,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         sColA = GLES20.glGetUniformLocation(sphereProg, "uColA")
         sColB = GLES20.glGetUniformLocation(sphereProg, "uColB")
         sEnergy = GLES20.glGetUniformLocation(sphereProg, "uEnergy")
+        sMode = GLES20.glGetUniformLocation(sphereProg, "uMode")
 
         rPos = GLES20.glGetAttribLocation(ringProg, "aPos")
         rUv = GLES20.glGetAttribLocation(ringProg, "aUV")
@@ -228,13 +239,16 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         val pulse = 1f + pulseAmp * (0.5f + 0.5f * sin(t * 2.2f) * sin(t * 5.3f)) + level * 0.09f
         val glowEnergy = (energy + level * 0.35f).coerceAtMost(1.2f)
 
+        // बात का विषय (Listening में NEVIA orb ही रहेगा)
+        val topic = if (state == NeviaState.Listening) 0f else topicOf()
+
         // 1. घूमते rings (सबसे पीछे)
         drawRing(t, 72f, -18f, t * 22f, colA, 0f)
         drawRing(t, 84f, 35f, -t * 16f, colB, 2.1f)
         // Executing में एक तेज़ अतिरिक्त ring
         if (exec) drawRing(t, 60f, 20f, -t * 40f, OrbCyan, 4.0f)
         // 2. मुख्य glass orb
-        drawSphere(t, pulse, glowEnergy)
+        drawSphere(t, pulse, glowEnergy, topic)
         // 3. चक्कर काटते कण
         drawParticles(t)
     }
@@ -266,7 +280,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, ringVerts)
     }
 
-    private fun drawSphere(t: Float, pulse: Float, glowEnergy: Float) {
+    private fun drawSphere(t: Float, pulse: Float, glowEnergy: Float, mode: Float) {
         val buf = sphereBuf ?: return
         Matrix.setIdentityM(model, 0)
         Matrix.scaleM(model, 0, pulse, pulse, pulse)
@@ -278,6 +292,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         GLES20.glUniform3f(sColA, colA[0], colA[1], colA[2])
         GLES20.glUniform3f(sColB, colB[0], colB[1], colB[2])
         GLES20.glUniform1f(sEnergy, glowEnergy)
+        GLES20.glUniform1f(sMode, mode)
 
         buf.position(0)
         GLES20.glEnableVertexAttribArray(sPos)
@@ -406,8 +421,31 @@ void main() {
 """
 
 private const val SPHERE_FS = """
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 varying vec3 vN;
+uniform float uMode;
+float hash3(vec3 p) {
+    return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+}
+float vnoise(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash3(i);
+    float b = hash3(i + vec3(1.0, 0.0, 0.0));
+    float c = hash3(i + vec3(0.0, 1.0, 0.0));
+    float d = hash3(i + vec3(1.0, 1.0, 0.0));
+    float e = hash3(i + vec3(0.0, 0.0, 1.0));
+    float g = hash3(i + vec3(1.0, 0.0, 1.0));
+    float h = hash3(i + vec3(0.0, 1.0, 1.0));
+    float k = hash3(i + vec3(1.0, 1.0, 1.0));
+    return mix(mix(mix(a, b, f.x), mix(c, d, f.x), f.y),
+               mix(mix(e, g, f.x), mix(h, k, f.x), f.y), f.z);
+}
 uniform float uTime;
 uniform float uEnergy;
 uniform vec3 uColA;
@@ -415,6 +453,31 @@ uniform vec3 uColB;
 void main() {
     vec3 n = normalize(vN);
     float facing = clamp(n.z, 0.0, 1.0);
+
+    // पृथ्वी मोड: समुद्र, ज़मीन और बादल
+    if (uMode > 0.5 && uMode < 1.5) {
+        float land = vnoise(n * 3.0) * 0.6 + vnoise(n * 7.0) * 0.4;
+        float isLand = smoothstep(0.52, 0.58, land);
+        vec3 ocean = vec3(0.04, 0.22, 0.55);
+        vec3 grass = vec3(0.16, 0.46, 0.22);
+        vec3 desert = vec3(0.62, 0.50, 0.30);
+        vec3 surf = mix(ocean, mix(grass, desert, smoothstep(0.62, 0.8, land)), isLand);
+        float cloud = smoothstep(0.55, 0.75, vnoise(n * 5.0 + vec3(uTime * 0.05, 0.0, 0.0)));
+        surf = mix(surf, vec3(0.95), cloud * 0.7);
+        vec3 Le = normalize(vec3(-0.5, 0.4, 0.8));
+        float lit = 0.25 + 0.85 * max(dot(n, Le), 0.0);
+        float atmo = pow(1.0 - facing, 3.0);
+        gl_FragColor = vec4(surf * lit + vec3(0.2, 0.5, 1.0) * atmo, 1.0);
+        return;
+    }
+    // सूरज मोड: चमकती सतह और corona
+    if (uMode > 1.5) {
+        float g = vnoise(n * 4.0 + vec3(uTime * 0.3)) * 0.6 + vnoise(n * 9.0 - vec3(uTime * 0.5)) * 0.4;
+        vec3 sunCol = mix(vec3(1.0, 0.45, 0.05), vec3(1.0, 0.92, 0.45), g);
+        float corona = pow(1.0 - facing, 2.0);
+        gl_FragColor = vec4(sunCol + vec3(1.0, 0.5, 0.1) * corona * 1.5, 1.0);
+        return;
+    }
     float rim = pow(1.0 - facing, 2.5);
 
     // काँच जैसा गहरा अंदरूनी रंग, किनारे पर चमक
