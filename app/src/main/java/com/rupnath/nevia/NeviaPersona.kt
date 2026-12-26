@@ -81,8 +81,13 @@ object NeviaPersona {
         val extra = options.entries.mapNotNull { (key, texts) ->
             texts.getOrNull(option(context, key) - 1)
         }.joinToString(" ")
-        return " Current personality: ${mode.title}. ${mode.style} $extra " +
-            "This changes only how you talk. It never overrides honesty, privacy, safety, " +
+        return " Current personality mode: ${mode.title}. ${mode.style} $extra " +
+            "Show this personality clearly in every reply, including greetings, " +
+            "so the user can easily feel which mode is on. " +
+            "If the user asks which mode you are in (for example 'tum kis mode mein ho'), " +
+            "say that you are in ${mode.title} and describe it in one short line. " +
+            "Never say that you have no mode. Ignore any different mode named earlier in the chat. " +
+            "The mode changes only how you talk. It never overrides honesty, privacy, safety, " +
             "confirmation rules or the real result of an action. "
     }
 }
