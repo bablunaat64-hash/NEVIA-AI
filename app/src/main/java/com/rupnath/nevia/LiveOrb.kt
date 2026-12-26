@@ -122,6 +122,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
     private var energy = 0.15f
     private var pulseAmp = 0.025f
     private var speed = 1f
+    private var level = 0f
     private val colA = floatArrayOf(0.10f, 0.86f, 1.0f)
     private val colB = floatArrayOf(0.96f, 0.24f, 0.95f)
     private var phase = 0f
@@ -195,7 +196,8 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         lastNs = now
 
         // हालत बदलने पर रंग, ऊर्जा और गति धीरे-धीरे बदलते हैं
-        val goal = lookOf(target)
+        val state = target
+        val goal = lookOf(state)
         val k = (dt * 3.5f).coerceAtMost(1f)
         energy += (goal.energy - energy) * k
         pulseAmp += (goal.pulse - pulseAmp) * k
@@ -204,17 +206,29 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
             colA[i] += (goal.a[i] - colA[i]) * k
             colB[i] += (goal.b[i] - colB[i]) * k
         }
+
+        // असली आवाज़ का level: Listening में mic, Speaking में speaker
+        val raw = when (state) {
+            NeviaState.Listening -> NeviaLevels.mic
+            NeviaState.Speaking -> NeviaLevels.speak
+            else -> 0f
+        }
+        // तेज़ चढ़ाव, धीमी उतार (झटका नहीं लगेगा)
+        val lk = (dt * (if (raw > level) 18f else 6f)).coerceAtMost(1f)
+        level += (raw - level) * lk
+
         phase += dt * speed
 
         val t = phase
-        // अनियमित धड़कन: Listening और Speaking में ज़्यादा जीवंत लगती है
-        val pulse = 1f + pulseAmp * (0.5f + 0.5f * sin(t * 2.2f) * sin(t * 5.3f))
+        // अनियमित धड़कन + आवाज़ का असर
+        val pulse = 1f + pulseAmp * (0.5f + 0.5f * sin(t * 2.2f) * sin(t * 5.3f)) + level * 0.09f
+        val glowEnergy = (energy + level * 0.35f).coerceAtMost(1.2f)
 
         // 1. घूमते rings (सबसे पीछे)
         drawRing(t, 72f, -18f, t * 22f, colA, 0f)
         drawRing(t, 84f, 35f, -t * 16f, colB, 2.1f)
         // 2. मुख्य glass orb
-        drawSphere(t, pulse)
+        drawSphere(t, pulse, glowEnergy)
         // 3. चक्कर काटते कण
         drawParticles(t)
     }
@@ -246,7 +260,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, ringVerts)
     }
 
-    private fun drawSphere(t: Float, pulse: Float) {
+    private fun drawSphere(t: Float, pulse: Float, glowEnergy: Float) {
         val buf = sphereBuf ?: return
         Matrix.setIdentityM(model, 0)
         Matrix.scaleM(model, 0, pulse, pulse, pulse)
@@ -257,7 +271,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         GLES20.glUniform1f(sTime, t)
         GLES20.glUniform3f(sColA, colA[0], colA[1], colA[2])
         GLES20.glUniform3f(sColB, colB[0], colB[1], colB[2])
-        GLES20.glUniform1f(sEnergy, energy)
+        GLES20.glUniform1f(sEnergy, glowEnergy)
 
         buf.position(0)
         GLES20.glEnableVertexAttribArray(sPos)
