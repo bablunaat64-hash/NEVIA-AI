@@ -405,7 +405,7 @@ fun HomeScreen(onKey: () -> Unit) {
 
 // गोले के दोनों तरफ़ आवाज़ की तरंगें
 @Composable
-private fun SideWaves(state: NeviaState, modifier: Modifier) {
+fun SideWaves(state: NeviaState, modifier: Modifier) {
     val move = rememberInfiniteTransition(label = "waves")
     val phase by move.animateFloat(
         0f, 6.283f,
