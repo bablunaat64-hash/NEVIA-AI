@@ -32,9 +32,16 @@ private val navItems = listOf(
 )
 
 @Composable
-fun NeviaNavBar(onMic: () -> Unit, liveOn: Boolean = false, onSoon: (String) -> Unit) {
+fun NeviaNavBar(
+    onMic: () -> Unit,
+    liveOn: Boolean = false,
+    current: String? = null,
+    onSoon: (String) -> Unit
+) {
     val pages = navItems.chunked(4)
-    val pager = rememberPagerState(pageCount = { pages.size })
+    // खुली स्क्रीन का बटन जिस पन्ने पर है, वही पहले दिखे
+    val startPage = pages.indexOfFirst { page -> page.any { it.label == current } }.coerceAtLeast(0)
+    val pager = rememberPagerState(initialPage = startPage, pageCount = { pages.size })
 
     // Ring को घुमाने वाला animation (सिर्फ़ listening के समय दिखता है)
     val infinite = rememberInfiniteTransition(label = "ring")
@@ -93,8 +100,8 @@ fun NeviaNavBar(onMic: () -> Unit, liveOn: Boolean = false, onSoon: (String) -> 
                     val middle = if (pages[page].size > 2) 2 else 1
                     pages[page].forEachIndexed { index, item ->
                         if (index == middle) Spacer(Modifier.width(72.dp))
-                        NavItem(item.icon, item.label, false) {
-                            if (item.label != "Home") onSoon(item.label)
+                        NavItem(item.icon, item.label, item.label == current) {
+                            if (item.label != (current ?: "Home")) onSoon(item.label)
                         }
                     }
                 }
