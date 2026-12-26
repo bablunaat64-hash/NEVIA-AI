@@ -11,6 +11,9 @@ object HologramShapes {
     const val COUNT = 7000
     private const val SIZE = 128
 
+    // गोल चीज़ें: ये असली 3D गोले बनती हैं
+    fun isRound(emoji: String) = listOf("🌍", "🌎", "🌏", "🌐", "🌕", "⚽", "🏀").any { it == emoji }
+
     fun build(emoji: String): FloatArray? {
         val bmp = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -49,6 +52,42 @@ object HologramShapes {
         val solid = d.indices.filter { d[it] > 0 }
         if (solid.isEmpty()) return null
         val maxD = solid.maxOf { d[it] }.toFloat()
+
+        if (isRound(emoji)) {
+            // आकार का बीच और त्रिज्या
+            val xs = solid.map { it % SIZE }
+            val ys = solid.map { it / SIZE }
+            val cx = (xs.minOf { it } + xs.maxOf { it }) / 2f
+            val cy = (ys.minOf { it } + ys.maxOf { it }) / 2f
+            val rad = (xs.maxOf { it } - xs.minOf { it }) / 2f
+            val out = FloatArray(COUNT * 6)
+            for (n in 0 until COUNT) {
+                // गोले की सतह पर हर तरफ़ बराबर कण
+                val sy = 1f - 2f * (n + 0.5f) / COUNT
+                val ring = sqrt(1f - sy * sy)
+                val a = n * 2.39996f
+                val sx = ring * kotlin.math.cos(a)
+                val sz = ring * kotlin.math.sin(a)
+                // पीछे वाले हिस्से पर भी वही नक्शा
+                val u = if (sz >= 0f) sx else -sx
+                val ix = (cx + u * rad * 0.96f).toInt().coerceIn(1, SIZE - 2)
+                val iy = (cy - sy * rad * 0.96f).toInt().coerceIn(1, SIZE - 2)
+                val i = iy * SIZE + ix
+                val edge = abs(light(i) - light(i + 1)) > 0.10f ||
+                    abs(light(i) - light(i + SIZE)) > 0.10f
+                val shade = 0.30f + 0.70f * light(i)
+                val side = (sx + 1f) / 2f
+                val k = n * 6
+                val world = rad / SIZE * 2.6f
+                out[k] = sx * world
+                out[k + 1] = sy * world
+                out[k + 2] = sz * world
+                out[k + 3] = if (edge) 0.75f else (0.15f + 0.70f * side) * shade
+                out[k + 4] = if (edge) 0.85f else (0.60f - 0.30f * side) * shade
+                out[k + 5] = if (edge) 1f else shade
+            }
+            return out
+        }
 
         val rnd = java.util.Random(11)
         val out = FloatArray(COUNT * 6)
