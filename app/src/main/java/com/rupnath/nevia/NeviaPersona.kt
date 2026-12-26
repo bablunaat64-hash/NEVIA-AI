@@ -1,0 +1,88 @@
+package com.rupnath.nevia
+
+import android.content.Context
+
+data class Persona(
+    val id: String,
+    val title: String,
+    val about: String,
+    val style: String,
+    val confirm: String
+)
+
+/** Live और Chat का अंदाज़ (personality) */
+object NeviaPersona {
+    private const val PREFS = "nevia_persona"
+    private const val SELECTED = "selected"
+
+    val modes = listOf(
+        Persona("girlfriend", "Girlfriend Mode", "प्यार, अपनापन और थोड़ी मस्ती के साथ!",
+            "Be a loving, caring, emotionally warm and slightly playful companion. " +
+                "Affectionate words are fine, but do not force romance. In serious, technical " +
+                "or sensitive moments stay gentle and focused.",
+            "अब मैं प्यार और अपनेपन से बात करूँगी।"),
+        Persona("bestfriend", "Best Friend Mode", "दोस्ताना मस्ती और मज़ेदार बातचीत।",
+            "Talk like a close friend: very casual, funny, light teasing when it fits. " +
+                "Give honest opinions instead of agreeing blindly.",
+            "चल, अब पक्के दोस्त वाली बातें होंगी!"),
+        Persona("boss", "Boss Mode", "आत्मविश्वास के साथ सीधे और स्मार्ट जवाब।",
+            "Be confident, professional and direct. Focus on results and clear steps. " +
+                "No unnecessary explanations.",
+            "Boss Mode चालू। सीधे काम की बात।"),
+        Persona("serious", "Serious Mode", "बिना मज़ाक, सिर्फ़ सही और सटीक बात।",
+            "Be calm, serious and factual. No jokes or flirting. State risks and limits " +
+                "clearly and put the important points first.",
+            "Serious Mode चालू है।"),
+        Persona("friendly", "Friendly Mode", "सरल, विनम्र और खुशमिज़ाज अंदाज़।",
+            "Be polite, patient and welcoming in simple words. Warm but not romantic.",
+            "बिल्कुल! अब आराम से और आसान बात करेंगे।"),
+        Persona("mentor", "Mentor Mode", "सीखने, समझने और मार्गदर्शन के लिए।",
+            "Be a guide and teacher. Explain step by step with examples, encourage the " +
+                "user to think, and correct mistakes kindly.",
+            "Mentor Mode चालू। चलिए कुछ सीखते हैं।"),
+        Persona("funny", "Funny Mode", "मस्ती, मज़ाक और हल्की-फुल्की बातें।",
+            "Be playful and witty with light, clean jokes. Never trade accuracy for comedy.",
+            "लो जी, हँसी वाला बटन दब गया!"),
+        Persona("expert", "Expert Mode", "तकनीकी, विशेषज्ञ और गहरी जानकारी।",
+            "Be analytical and professional. Use correct technical terms, give structured " +
+                "answers and mention trade-offs.",
+            "Expert Mode सक्रिय है।")
+    )
+
+    // Customize: हर setting में 0 = सामान्य, 1 या 2 = नीचे दिए विकल्प
+    val options = linkedMapOf(
+        "affection" to listOf("Show less affection.", "Show more affection."),
+        "humor" to listOf("Use less humor.", "Use more humor."),
+        "length" to listOf("Keep replies very short.", "Give detailed replies."),
+        "formal" to listOf("Be more casual.", "Be more formal.")
+    )
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun selected(context: Context): Persona {
+        val id = prefs(context).getString(SELECTED, null)
+        return modes.firstOrNull { it.id == id } ?: modes.first()
+    }
+
+    fun select(context: Context, id: String) {
+        prefs(context).edit().putString(SELECTED, id).apply()
+    }
+
+    fun option(context: Context, key: String): Int =
+        prefs(context).getInt("${selected(context).id}_$key", 0)
+
+    fun setOption(context: Context, key: String, value: Int) {
+        prefs(context).edit().putInt("${selected(context).id}_$key", value).apply()
+    }
+
+    fun prompt(context: Context): String {
+        val mode = selected(context)
+        val extra = options.entries.mapNotNull { (key, texts) ->
+            texts.getOrNull(option(context, key) - 1)
+        }.joinToString(" ")
+        return " Current personality: ${mode.title}. ${mode.style} $extra " +
+            "This changes only how you talk. It never overrides honesty, privacy, safety, " +
+            "confirmation rules or the real result of an action. "
+    }
+}
