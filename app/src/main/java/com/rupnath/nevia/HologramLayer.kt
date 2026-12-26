@@ -98,7 +98,8 @@ class HologramLayer(private val density: Float) {
                 size = 0.6f
             }
             when (motion) {
-                "spin" -> turn = t * 60f
+                // सपाट आकार पूरा घुमाने पर चपटा दिखता है, इसलिए सिर्फ़ झूलता है
+                "spin" -> turn = if (HologramShapes.isRound(emoji)) t * 40f else sin(t) * 30f
                 "beat" -> size *= 1f + 0.12f * abs(sin(t * 3f))
                 "bounce" -> y = abs(sin(t * 3f)) * 0.5f - 0.2f
                 // बगल वाले emoji ज़्यादातर बाईं तरफ़ देखते हैं
@@ -111,6 +112,7 @@ class HologramLayer(private val density: Float) {
                 "orbit" -> { x = cos(t) * 1.1f; z = sin(t) * 0.8f; y = sin(t) * 0.2f; size = 0.35f }
                 "shake" -> roll = sin(t * 18f) * 8f
             }
+            if (HologramShapes.isRound(emoji)) turn = t * 40f
             size *= 1f + level * 0.1f
 
             Matrix.setIdentityM(model, 0)
