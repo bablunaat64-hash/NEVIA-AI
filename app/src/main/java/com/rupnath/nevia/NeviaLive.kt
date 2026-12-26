@@ -78,6 +78,16 @@ class NeviaLive(
         if (m.isNotEmpty()) onLiveText("model", m)
     }
 
+    // Yaadein वाली बातें Live में भी; "यादें चालू" बंद हो तो कुछ नहीं जाता
+    private fun memoryRules(): String {
+        val memory = NeviaMemory.prompt(context)
+        if (memory.isEmpty()) return ""
+        return "\n\nThe user saved these details in this app for you to remember:\n" + memory +
+            "When the user asks their name or about any of these details, answer from them " +
+            "and never say you do not know. If a preferred name to call them is listed, " +
+            "use it instead of Boss."
+    }
+
     private fun setup(): String {
         val voice = JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", NeviaVoiceChoice.get(context)))
         val config = JSONObject()
@@ -120,7 +130,8 @@ class NeviaLive(
             "Do not call it for questions about how to do something." +
             NeviaPersona.prompt(context) +
             "Speak in this personality before and after every task and while using the " +
-            "camera. Its reply length preference replaces the short-reply rule above."
+            "camera. Its reply length preference replaces the short-reply rule above." +
+            memoryRules()
         val instruction = JSONObject()
             .put("parts", JSONArray().put(JSONObject().put("text", prompt)))
         return JSONObject().put(
