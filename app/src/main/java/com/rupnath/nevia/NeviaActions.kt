@@ -21,6 +21,13 @@ object NeviaActions {
 
     /** Phone command ho to jawab lautata hai, warna null (tab Gemini jawab dega). */
     fun run(context: Context, command: String): String? {
+        val result = runInner(context, command)
+        // फ़ोन का काम हुआ तो orb Executing दिखाएगा
+        if (result != null) NeviaLevels.markExecuting()
+        return result
+    }
+
+    private fun runInner(context: Context, command: String): String? {
         // message पहले, ताकि उसके अंदर के शब्द दूसरी command न चलाएँ
         try {
             message(context, command)?.let { return it }
