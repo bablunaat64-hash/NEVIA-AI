@@ -350,13 +350,13 @@ fun HomeScreen(onKey: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         SideWaves(shownState, Modifier.weight(1f))
-                        NeviaVisual(Modifier.width(120.dp).fillMaxHeight(), shownState)
+                        LiveAwareVisual(liveShown, Modifier.width(120.dp).fillMaxHeight(), shownState)
                         SideWaves(shownState, Modifier.weight(1f))
                     }
                 }
             } else {
                 if (!typing) HomeGreeting()
-                NeviaVisual(Modifier.fillMaxWidth().weight(1f), shownState)
+                LiveAwareVisual(liveShown, Modifier.fillMaxWidth().weight(1f), shownState)
             }
             if (shownReply.isNotEmpty()) {
                 Box(
