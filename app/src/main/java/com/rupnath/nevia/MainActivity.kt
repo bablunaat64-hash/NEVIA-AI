@@ -79,8 +79,8 @@ fun NeviaApp() {
         mutableStateOf(!onboardPrefs(context).getBoolean(WELCOME_DONE, false))
     }
 
-    // काली screen पर ऊपर के icons सफ़ेद, Home पर गहरे
-    val darkScreen = showIntro || showKey || showPermission || showWelcome || settingsKey
+    // काली screen पर ऊपर के icons सफ़ेद, Home और Settings पर गहरे
+    val darkScreen = showIntro || showKey || showPermission || showWelcome
     LaunchedEffect(darkScreen) {
         val style = if (darkScreen) SystemBarStyle.dark(0)
         else SystemBarStyle.light(0, 0)
@@ -98,7 +98,7 @@ fun NeviaApp() {
     } else if (showKey) {
         KeyScreen(fromSettings = false, onDone = { showKey = false })
     } else if (settingsKey) {
-        KeyScreen(fromSettings = true, onDone = { settingsKey = false })
+        KeySettingsScreen(onDone = { settingsKey = false })
     } else if (showPermission) {
         PermissionScreen(onDone = {
             onboardPrefs(context).edit().putBoolean(PERMS_DONE, true).apply()
@@ -111,8 +111,8 @@ fun NeviaApp() {
         })
     } else {
         HomeScreen(onKey = {
-            // ☰ या "key चाहिए" दोनों यहीं से आते हैं
-            if (NeviaKey.load(context) == null) showKey = true else settingsKey = true
+            // ☰ या "key चाहिए" दोनों से नई API Key screen खुलेगी
+            settingsKey = true
         })
     }
 }
