@@ -100,7 +100,7 @@ fun LiveAwareVisual(live: Boolean, modifier: Modifier, state: NeviaState) {
 }
 
 class LiveOrbView(context: Context) : GLSurfaceView(context) {
-    private val renderer = LiveOrbRenderer(context.resources.displayMetrics.density)
+    private val renderer = LiveOrbRenderer(context.resources)
 
     init {
         setEGLContextClientVersion(2)
@@ -128,7 +128,9 @@ class LiveOrbView(context: Context) : GLSurfaceView(context) {
     }
 }
 
-private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Renderer {
+private class LiveOrbRenderer(res: android.content.res.Resources) : GLSurfaceView.Renderer {
+    private val density = res.displayMetrics.density
+    private val face = FaceHologram(res)
     // HomeScreen से आई हालत (UI thread से लिखी जाती है)
     @Volatile var target: NeviaState = NeviaState.Idle
 
@@ -221,6 +223,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         particleBuf = floatBuffer(particles)
 
         hologram.create()
+        face.create()
 
         lastNs = 0L
         ready = true
@@ -277,18 +280,23 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         val words = if (listening) emptySet() else wordsOf()
         // AI ने दृश्य चुना हो तो पृथ्वी/सूरज वाला गोला उसे न ढके
         val topic = if (HologramState.emoji.isBlank()) topicOf(words) else 0f
-        val emoji = if (listening || topic > 0f) "" else emojiOf(words)
+        // "face" = NEVIA का चेहरा; चुना हुआ दृश्य सुनते समय भी टिका रहता है
+        val chosen = emojiOf(words)
+        val emoji = if (topic > 0f || chosen == "face") "" else chosen
 
-        // hologram में projector base, वरना घूमते rings और glass orb
-        if (emoji.isEmpty()) {
-            drawRing(t, 72f, -18f, t * 22f, colA, 0f)
-            drawRing(t, 84f, 35f, -t * 16f, colB, 2.1f)
-            // Executing में एक तेज़ अतिरिक्त ring
-            if (exec) drawRing(t, 60f, 20f, -t * 40f, OrbCyan, 4.0f)
-            drawSphere(t, pulse, glowEnergy, topic)
-        } else {
+        face.drawBackdrop(t)
+        if (emoji.isNotEmpty()) {
             drawBase(t)
             hologram.draw(vp, emoji, dt, t, level, colA)
+        } else if (topic > 0f) {
+            drawSphere(t, pulse, glowEnergy, topic)
+        } else {
+            val open = if (state == NeviaState.Speaking) (level * 1.8f).coerceIn(0f, 1f) else 0f
+            face.drawFace(vp, t, open)
+            drawBase(t)
+            drawRing(t, 14f, -8f, t * 22f, colA, 0f)
+            drawRing(t, 20f, 10f, -t * 16f, colB, 2.1f)
+            if (exec) drawRing(t, 30f, 20f, -t * 40f, OrbCyan, 4.0f)
         }
         // 3. चक्कर काटते कण
         drawParticles(t)
@@ -372,12 +380,15 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         buf.position(0)
         GLES20.glEnableVertexAttribArray(pParam)
         GLES20.glVertexAttribPointer(pParam, 4, GLES20.GL_FLOAT, false, 0, buf)
+        GLES20.glDepthMask(false)
         GLES20.glDrawArrays(GLES20.GL_POINTS, 0, particleCount)
+        GLES20.glDepthMask(true)
     }
 
     // Live बंद होने पर GL संसाधन छोड़ना
     fun release() {
         hologram.release()
+        face.release()
         if (sphereProg != 0) GLES20.glDeleteProgram(sphereProg)
         if (ringProg != 0) GLES20.glDeleteProgram(ringProg)
         if (particleProg != 0) GLES20.glDeleteProgram(particleProg)
