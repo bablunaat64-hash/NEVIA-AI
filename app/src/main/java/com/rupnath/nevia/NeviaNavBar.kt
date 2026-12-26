@@ -28,8 +28,7 @@ private val navItems = listOf(
     MenuItem("Create", Icons.Rounded.Code),
     MenuItem("Files", Icons.Rounded.Folder),
     MenuItem("Yaadein", Icons.Rounded.Psychology),
-    MenuItem("Chat", Icons.Rounded.Forum),
-    MenuItem("Image", Icons.Rounded.Image)
+    MenuItem("Chat", Icons.Rounded.Forum)
 )
 
 @Composable
