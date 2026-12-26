@@ -1,6 +1,14 @@
 package com.rupnath.nevia
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val DeleteRed = Color(0xFFD81B45)
+private val LineColor = Color(0x595A1FE0)
+private val HeartColor = Color(0xFFB926F0)
 
 private class MemoryEdit(val title: String, val value: String, val save: (String) -> Unit)
 private class MemoryConfirm(val message: String, val action: () -> Unit)
@@ -52,15 +62,13 @@ fun YaadeinScreen(onBack: () -> Unit) {
             .neviaBackground()
             .systemBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 14.dp)
     ) {
-        // ऊपर: वापस, नाम और एक लाइन
-        Box(Modifier.fillMaxWidth()) {
+        // ऊपर: वापस और नाम
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth().height(58.dp)) {
             RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "वापस", onBack)
-            Row(Modifier.align(Alignment.Center)) {
-                Text("यादें", color = Plum, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
-                Icon(Icons.Rounded.AutoAwesome, null, tint = NeonPink, modifier = Modifier.size(18.dp))
-            }
+            MemoryTitle(Modifier.align(Alignment.Center))
         }
         Text(
             "NEVIA आपके बारे में क्या याद रखती है",
@@ -70,82 +78,104 @@ fun YaadeinScreen(onBack: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(28.dp))
 
-        // चालू / बंद
+        // यादें चालू / बंद
         Row(
-            Modifier.fillMaxWidth().glass(24).padding(horizontal = 18.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().memoryCard(24).height(70.dp).padding(start = 18.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.Psychology, null, tint = DeepPink, modifier = Modifier.size(38.dp))
-            Spacer(Modifier.width(14.dp))
+            BrainIcon(Modifier.size(42.dp))
+            Spacer(Modifier.width(20.dp))
             Text(
                 "यादें चालू",
                 color = Plum,
-                fontSize = 18.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
-            Switch(
-                checked = data.enabled,
-                onCheckedChange = { update(data.copy(enabled = it)) },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = DeepPink
-                )
-            )
+            MemorySwitch(data.enabled) { update(data.copy(enabled = it)) }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
 
         // मेरे बारे में
-        Column(Modifier.fillMaxWidth().glass(24).padding(16.dp)) {
+        Column(
+            Modifier.fillMaxWidth().memoryCard(24)
+                .padding(start = 20.dp, end = 18.dp, top = 10.dp, bottom = 6.dp)
+        ) {
             MemoryHeading(Icons.Rounded.Person, "मेरे बारे में")
+            Spacer(Modifier.height(6.dp))
             AboutRow("नाम", data.name) {
                 edit = MemoryEdit("नाम", data.name) { update(data.copy(name = it)) }
             }
-            HorizontalDivider(color = SoftPink)
+            HorizontalDivider(color = LineColor)
             AboutRow("मुझे क्या बुलाएँ", data.callMe) {
                 edit = MemoryEdit("मुझे क्या बुलाएँ", data.callMe) { update(data.copy(callMe = it)) }
             }
-            HorizontalDivider(color = SoftPink)
+            HorizontalDivider(color = LineColor)
             AboutRow("भाषा", data.language) {
                 edit = MemoryEdit("भाषा", data.language) { update(data.copy(language = it)) }
             }
-            HorizontalDivider(color = SoftPink)
+            HorizontalDivider(color = LineColor)
             AboutRow("पसंद", data.likes) {
                 edit = MemoryEdit("पसंद", data.likes) { update(data.copy(likes = it)) }
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
 
         // याद रखी बातें
-        MemoryHeading(Icons.Rounded.Star, "याद रखी बातें")
-        if (data.items.isEmpty()) {
-            Text("अभी कोई याद नहीं", color = SoftText, fontSize = 14.sp, modifier = Modifier.padding(12.dp))
-        }
-        data.items.forEach { item ->
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.fillMaxWidth().glass(20).padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(memoryIcon(item.text), null, tint = DeepPink, modifier = Modifier.size(30.dp))
-                Spacer(Modifier.width(12.dp))
-                Text(item.text, color = Plum, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(8.dp))
-                SmallButton(Icons.Rounded.Edit, "बदलें", DeepPink) {
-                    edit = MemoryEdit("याद बदलें", item.text) { text ->
-                        if (text.isNotEmpty()) {
-                            update(data.copy(items = data.items.map {
-                                if (it.id == item.id) it.copy(text = text) else it
-                            }))
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color.White.copy(alpha = 0.6f))
+                .padding(5.dp)
+        ) {
+            Box(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 6.dp)) {
+                MemoryHeading(Icons.Rounded.Star, "याद रखी बातें")
+            }
+            if (data.items.isEmpty()) {
+                Text("अभी कोई याद नहीं", color = SoftText, fontSize = 14.sp, modifier = Modifier.padding(12.dp))
+            }
+            data.items.forEachIndexed { index, item ->
+                if (index > 0) Spacer(Modifier.height(7.dp))
+                Row(
+                    Modifier.fillMaxWidth().memoryCard(20).heightIn(min = 52.dp)
+                        .padding(start = 22.dp, end = 11.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val icon = memoryIcon(item.text)
+                    Icon(
+                        icon,
+                        null,
+                        tint = if (icon == Icons.Rounded.Favorite) HeartColor else DeepPink,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Spacer(Modifier.width(20.dp))
+                    Text(
+                        item.text,
+                        color = Plum,
+                        fontSize = 15.sp,
+                        lineHeight = 19.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.width(1.5.dp).height(36.dp).background(LineColor))
+                    Spacer(Modifier.width(14.dp))
+                    SmallButton(Icons.Rounded.Edit, "बदलें", DeepPink) {
+                        edit = MemoryEdit("याद बदलें", item.text) { text ->
+                            if (text.isNotEmpty()) {
+                                update(data.copy(items = data.items.map {
+                                    if (it.id == item.id) it.copy(text = text) else it
+                                }))
+                            }
                         }
                     }
-                }
-                Spacer(Modifier.width(8.dp))
-                SmallButton(Icons.Rounded.Delete, "मिटाएँ", DeleteRed) {
-                    confirm = MemoryConfirm("यह याद मिटाएँ?") {
-                        update(data.copy(items = data.items.filter { it.id != item.id }))
+                    Spacer(Modifier.width(16.dp))
+                    SmallButton(Icons.Rounded.DeleteOutline, "मिटाएँ", DeleteRed) {
+                        confirm = MemoryConfirm("यह याद मिटाएँ?") {
+                            update(data.copy(items = data.items.filter { it.id != item.id }))
+                        }
                     }
                 }
             }
@@ -156,8 +186,10 @@ fun YaadeinScreen(onBack: () -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .height(58.dp)
+                .shadow(8.dp, CircleShape, ambientColor = DeepPink, spotColor = DeepPink)
                 .clip(CircleShape)
-                .background(Brush.horizontalGradient(listOf(DeepPurple, DeepPink, NeonPink)))
+                .background(Brush.horizontalGradient(listOf(DeepPurple, Color(0xFF7B1CF0), NeonPink)))
                 .clickable {
                     edit = MemoryEdit("नई याद", "") { text ->
                         if (text.isNotEmpty()) {
@@ -165,19 +197,18 @@ fun YaadeinScreen(onBack: () -> Unit) {
                             update(data.copy(items = data.items + item))
                         }
                     }
-                }
-                .padding(vertical = 18.dp),
+                },
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.AddCircleOutline, null, tint = Color.White, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.width(10.dp))
-            Text("नई याद जोड़ें", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Icon(Icons.Rounded.AddCircleOutline, null, tint = Color.White, modifier = Modifier.size(38.dp))
+            Spacer(Modifier.width(14.dp))
+            Text("नई याद जोड़ें", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         }
-
         Text(
             "सब मिटाएँ",
             color = DeleteRed,
+            fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             textDecoration = TextDecoration.Underline,
             modifier = Modifier
@@ -187,20 +218,22 @@ fun YaadeinScreen(onBack: () -> Unit) {
                         update(MemoryData(enabled = data.enabled))
                     }
                 }
-                .padding(16.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         )
-
         Row(
             Modifier
                 .fillMaxWidth()
+                .height(54.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .border(1.5.dp, DeepPink.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
-                .background(Color.White.copy(alpha = 0.6f))
-                .padding(16.dp),
+                .border(1.5.dp, LineColor, RoundedCornerShape(24.dp))
+                .background(Color.White.copy(alpha = 0.55f))
+                .padding(horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.Lock, null, tint = Plum)
-            Spacer(Modifier.width(12.dp))
+            Icon(Icons.Rounded.Lock, null, tint = Plum, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(18.dp))
+            Box(Modifier.width(1.5.dp).height(32.dp).background(LineColor))
+            Spacer(Modifier.width(14.dp))
             Text("Password या बैंक की जानकारी यहाँ न लिखें", color = Plum, fontSize = 13.sp)
         }
         Spacer(Modifier.height(16.dp))
@@ -243,20 +276,117 @@ fun YaadeinScreen(onBack: () -> Unit) {
     }
 }
 
+private fun Modifier.memoryCard(radius: Int): Modifier {
+    val shape = RoundedCornerShape(radius.dp)
+    return this
+        .shadow(6.dp, shape, clip = false, ambientColor = DeepPink, spotColor = DeepPink)
+        .clip(shape)
+        .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF1EEFF))))
+        .border(1.5.dp, Color(0xFF4B1FD0), shape)
+}
+
+// "यादें" के ऊपर गुलाबी घुमाव और तारा
+@Composable
+private fun MemoryTitle(modifier: Modifier) {
+    Box(modifier) {
+        Text("यादें", color = Plum, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
+        Canvas(Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            val arc = Path().apply {
+                moveTo(w * 0.66f, h * 0.05f)
+                cubicTo(w * 1.05f, -h * 0.12f, w * 1.45f, h * 0.2f, w * 1.22f, h * 0.62f)
+            }
+            drawPath(
+                arc,
+                Brush.horizontalGradient(listOf(Color(0xFF7B2FF0), Color(0xFFF03BE8))),
+                style = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
+            )
+            val x = w * 0.56f
+            val y = h * 0.1f
+            val r = 6.dp.toPx()
+            val star = Path().apply {
+                moveTo(x, y - r)
+                quadraticTo(x, y, x + r, y)
+                quadraticTo(x, y, x, y + r)
+                quadraticTo(x, y, x - r, y)
+                quadraticTo(x, y, x, y - r)
+                close()
+            }
+            drawPath(star, Color(0xFF7B2FF0))
+        }
+    }
+}
+
+// दिमाग का आइकन
+@Composable
+private fun BrainIcon(modifier: Modifier) {
+    Canvas(modifier) {
+        val u = size.width / 100f
+        val fill = Brush.linearGradient(listOf(Color(0xFF9B2CF5), Color(0xFF4A16D8)))
+        // x, y, गोलाई (बायाँ आधा; दायाँ इसका शीशा)
+        val lobes = listOf(
+            Triple(34f, 22f, 17f), Triple(20f, 39f, 18f), Triple(20f, 60f, 18f),
+            Triple(33f, 76f, 17f), Triple(35f, 50f, 15f)
+        )
+        lobes.forEach { (x, y, r) ->
+            drawCircle(fill, r * u, Offset(x * u, y * u))
+            drawCircle(fill, r * u, Offset((100f - x) * u, y * u))
+        }
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(
+            Color.White.copy(alpha = 0.9f),
+            Offset(x1 * u, y1 * u),
+            Offset(x2 * u, y2 * u),
+            strokeWidth = 4f * u,
+            cap = StrokeCap.Round
+        )
+        line(50f, 8f, 50f, 92f)
+        line(50f, 38f, 34f, 30f)
+        line(34f, 30f, 32f, 20f)
+        line(50f, 64f, 32f, 56f)
+        line(32f, 56f, 19f, 60f)
+        line(50f, 48f, 66f, 40f)
+        line(66f, 40f, 68f, 28f)
+        line(50f, 74f, 68f, 66f)
+        line(68f, 66f, 80f, 70f)
+    }
+}
+
+@Composable
+private fun MemorySwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    Box(
+        Modifier
+            .size(width = 70.dp, height = 36.dp)
+            .shadow(6.dp, CircleShape, ambientColor = DeepPink, spotColor = DeepPink)
+            .clip(CircleShape)
+            .background(
+                Brush.horizontalGradient(
+                    if (on) listOf(DeepPurple, Color(0xFF7B22F0))
+                    else listOf(Color(0xFFC9C4E0), Color(0xFFC9C4E0))
+                )
+            )
+            .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
+            .padding(3.dp),
+        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart
+    ) {
+        Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White))
+    }
+}
+
 @Composable
 private fun MemoryHeading(icon: ImageVector, title: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = DeepPink, modifier = Modifier.size(30.dp))
+        Icon(icon, null, tint = DeepPink, modifier = Modifier.size(34.dp))
         Spacer(Modifier.width(12.dp))
-        Text(title, color = Plum, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = Plum, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
 private fun AboutRow(label: String, value: String, onEdit: () -> Unit) {
-    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Plum, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Text(value.ifBlank { "-" }, color = Plum, fontSize = 14.sp, modifier = Modifier.weight(1f))
+    Row(Modifier.heightIn(min = 40.dp).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Plum, fontSize = 16.sp, modifier = Modifier.width(126.dp))
+        Text(value.ifBlank { "-" }, color = Plum, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         SmallButton(Icons.Rounded.Edit, "$label बदलें", DeepPink, onEdit)
     }
 }
@@ -265,8 +395,8 @@ private fun AboutRow(label: String, value: String, onEdit: () -> Unit) {
 private fun SmallButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(38.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .size(35.dp)
+            .clip(RoundedCornerShape(11.dp))
             .background(tint.copy(alpha = 0.14f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
