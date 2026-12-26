@@ -133,6 +133,9 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         GLES20.glClearColor(0f, 0f, 0f, 0f)
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        // गहराई की जाँच: पीछे की सतह सामने वाली को न ढके
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES20.glDepthFunc(GLES20.GL_LEQUAL)
 
         sphereProg = buildProgram(SPHERE_VS, SPHERE_FS)
         ringProg = buildProgram(RING_VS, RING_FS)
@@ -163,7 +166,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         pColA = GLES20.glGetUniformLocation(particleProg, "uColA")
         pColB = GLES20.glGetUniformLocation(particleProg, "uColB")
 
-        val sphere = sphereData(32, 48)
+        val sphere = sphereData(48, 64)
         sphereCount = sphere.size / 3
         sphereBuf = floatBuffer(sphere)
 
@@ -188,7 +191,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         if (!ready) return
 
         val now = System.nanoTime()
@@ -408,32 +411,35 @@ uniform vec3 uColA;
 uniform vec3 uColB;
 void main() {
     vec3 n = normalize(vN);
-    float facing = n.z;
-    float fres = pow(1.0 - clamp(facing, 0.0, 1.0), 2.2);
-    vec3 violet = vec3(0.36, 0.12, 0.92);
-    vec3 deep = vec3(0.07, 0.02, 0.28);
-    vec3 L = normalize(vec3(-0.45, 0.6, 0.75));
-    float diff = max(dot(n, L), 0.0);
-    float bandMix = 0.5 + 0.5 * n.y;
-    vec3 col = mix(deep, violet, bandMix) * (0.45 + 0.75 * diff + 0.3 * uEnergy);
-    col += mix(uColB, uColA, bandMix) * fres * (0.9 + 0.4 * uEnergy);
-    vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
-    col += vec3(1.0) * pow(max(dot(n, H), 0.0), 48.0) * 0.7;
+    float facing = clamp(n.z, 0.0, 1.0);
+    float rim = pow(1.0 - facing, 2.5);
 
-    // घूमता हुआ ∞ (लेम्निस्केट)
+    // काँच जैसा गहरा अंदरूनी रंग, किनारे पर चमक
+    vec3 deep = vec3(0.05, 0.01, 0.20);
+    vec3 L = normalize(vec3(-0.4, 0.5, 0.8));
+    float diff = max(dot(n, L), 0.0);
+    vec3 col = deep + uColB * 0.12 * diff * (0.6 + uEnergy);
+    col += uColA * (0.10 + 0.25 * uEnergy) * (1.0 - rim) * facing;
+    col += mix(uColB, uColA, 0.5 + 0.5 * n.y) * rim * (1.4 + 0.6 * uEnergy);
+
+    // ऊपर-बाएँ की सफ़ेद चमक
+    vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+    col += vec3(1.0) * pow(max(dot(n, H), 0.0), 60.0) * 0.9;
+
+    // घूमता हुआ ∞ (लेम्निस्केट), मोटा और चमकदार
     float ang = uTime * 0.35;
     vec2 p = vec2(cos(ang) * n.x - sin(ang) * n.y, sin(ang) * n.x + cos(ang) * n.y);
-    float a2 = 0.1764;
+    float a2 = 0.22;
     float r2 = dot(p, p);
     float f = r2 * r2 - 2.0 * a2 * (p.x * p.x - p.y * p.y);
     vec2 g = vec2(4.0 * r2 * p.x - 4.0 * a2 * p.x, 4.0 * r2 * p.y + 4.0 * a2 * p.y);
     float d = abs(f) / max(length(g), 0.0001);
-    float line = smoothstep(0.05, 0.0, d);
-    float glow = exp(-d * 7.0) * (0.45 + 0.5 * uEnergy);
-    float front = smoothstep(0.1, 0.5, facing);
+    float core = smoothstep(0.07, 0.0, d);
+    float halo = exp(-d * 5.0) * 0.8;
+    float front = smoothstep(0.05, 0.4, facing);
     vec3 infCol = mix(uColA, uColB, 0.5 + 0.5 * sin(uTime * 0.8 + p.x * 3.0));
-    col += infCol * glow * front;
-    col = mix(col, infCol * 1.5 + vec3(0.25), line * front);
+    col += infCol * halo * front;
+    col = mix(col, vec3(0.95) + infCol * 0.3, core * front);
     gl_FragColor = vec4(col, 1.0);
 }
 """
@@ -460,7 +466,7 @@ void main() {
     edge = edge * edge;
     float ang = vUV.x * 6.2831853;
     float sweep = 0.5 + 0.5 * sin(ang * 3.0 - uTime * 1.3 + uSeed);
-    float a = edge * (0.25 + 0.75 * sweep) * 0.9;
+    float a = edge * (0.55 + 0.45 * sweep);
     gl_FragColor = vec4(uColor * a, a);
 }
 """
