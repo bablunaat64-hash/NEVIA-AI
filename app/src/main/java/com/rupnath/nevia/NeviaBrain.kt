@@ -65,10 +65,12 @@ object NeviaBrain {
     // हर item: role, text, और (अगर फ़ोटो हो) उसका छोटा Base64 JPEG, नहीं तो ""
     private val history = mutableListOf<Triple<String, String, String>>()
     private var store: SharedPreferences? = null
+    private var app: Context? = null
     private var generation = 0
 
     // app खुलने पर पुरानी बातें वापस लाता है
     fun load(context: Context) {
+        app = context.applicationContext
         if (store != null) return
         val prefs = context.applicationContext
             .getSharedPreferences("nevia_chat", Context.MODE_PRIVATE)
@@ -250,7 +252,8 @@ object NeviaBrain {
 
         Thread {
             try {
-                val today = " Today is ${LocalDate.now()}."
+                val memory = app?.let { NeviaMemory.prompt(it) }.orEmpty()
+                val today = " Today is ${LocalDate.now()}.\n$memory\n"
                 val mode = if (file == null) CAN_SEARCH else WITH_FILE
                 var reply = askWithFallback(
                     apiKey, past, question, PERSONALITY + today + mode, file, onPiece
