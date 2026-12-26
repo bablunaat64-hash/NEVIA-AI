@@ -25,11 +25,38 @@ object LiveOrbConfig {
 private const val PI_F = 3.1415927f
 private const val TWO_PI = 6.2831855f
 
+// हर हालत का रंग, गति और pulse
+private val OrbCyan = floatArrayOf(0.10f, 0.86f, 1.0f)
+private val OrbBlue = floatArrayOf(0.12f, 0.35f, 1.0f)
+private val OrbPink = floatArrayOf(0.96f, 0.24f, 0.95f)
+private val OrbViolet = floatArrayOf(0.55f, 0.22f, 1.0f)
+private val OrbAmber = floatArrayOf(1.0f, 0.72f, 0.30f)
+
+private class Look(
+    val energy: Float,
+    val pulse: Float,
+    val speed: Float,
+    val a: FloatArray,
+    val b: FloatArray
+)
+
+private fun lookOf(s: NeviaState): Look = when (s) {
+    NeviaState.Idle -> Look(0.15f, 0.025f, 1f, OrbCyan, OrbPink)
+    NeviaState.Listening -> Look(0.55f, 0.04f, 1.5f, OrbCyan, OrbBlue)
+    NeviaState.Thinking -> Look(0.6f, 0.02f, 2.8f, OrbViolet, OrbPink)
+    NeviaState.Speaking -> Look(0.9f, 0.06f, 1.8f, OrbPink, OrbCyan)
+    NeviaState.Error -> Look(0.25f, 0.01f, 0.4f, OrbAmber, OrbPink)
+}
+
 // Live के समय नया 3D orb, बाकी समय पुराना visual
 @Composable
 fun LiveAwareVisual(live: Boolean, modifier: Modifier, state: NeviaState) {
     if (live && LiveOrbConfig.USE_GL_ORB) {
-        AndroidView(factory = { ctx -> LiveOrbView(ctx) }, modifier = modifier)
+        AndroidView(
+            factory = { ctx -> LiveOrbView(ctx) },
+            update = { it.setLiveState(state) },
+            modifier = modifier
+        )
     } else {
         NeviaVisual(modifier, state)
     }
@@ -47,6 +74,10 @@ class LiveOrbView(context: Context) : GLSurfaceView(context) {
         renderMode = RENDERMODE_CONTINUOUSLY
     }
 
+    fun setLiveState(s: NeviaState) {
+        renderer.target = s
+    }
+
     // स्क्रीन पर आते ही चालू, हटते ही बंद और संसाधन छोड़ दिए जाते हैं
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -61,6 +92,9 @@ class LiveOrbView(context: Context) : GLSurfaceView(context) {
 }
 
 private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Renderer {
+    // HomeScreen से आई हालत (UI thread से लिखी जाती है)
+    @Volatile var target: NeviaState = NeviaState.Idle
+
     private var sphereProg = 0
     private var ringProg = 0
     private var particleProg = 0
@@ -72,16 +106,26 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
     private var particleCount = 0
 
     private var sPos = 0; private var sMvp = 0; private var sTime = 0
+    private var sColA = 0; private var sColB = 0; private var sEnergy = 0
     private var rPos = 0; private var rUv = 0; private var rMvp = 0
     private var rTime = 0; private var rColor = 0; private var rSeed = 0
     private var pParam = 0; private var pMvp = 0; private var pTime = 0; private var pScale = 0
+    private var pColA = 0; private var pColB = 0
 
     private val proj = FloatArray(16)
     private val view = FloatArray(16)
     private val vp = FloatArray(16)
     private val model = FloatArray(16)
     private val mvp = FloatArray(16)
-    private var startNs = 0L
+
+    // दिखने वाली हालत: target की तरफ़ धीरे-धीरे बदलती है
+    private var energy = 0.15f
+    private var pulseAmp = 0.025f
+    private var speed = 1f
+    private val colA = floatArrayOf(0.10f, 0.86f, 1.0f)
+    private val colB = floatArrayOf(0.96f, 0.24f, 0.95f)
+    private var phase = 0f
+    private var lastNs = 0L
     private var ready = false
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -100,6 +144,9 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         sPos = GLES20.glGetAttribLocation(sphereProg, "aPos")
         sMvp = GLES20.glGetUniformLocation(sphereProg, "uMVP")
         sTime = GLES20.glGetUniformLocation(sphereProg, "uTime")
+        sColA = GLES20.glGetUniformLocation(sphereProg, "uColA")
+        sColB = GLES20.glGetUniformLocation(sphereProg, "uColB")
+        sEnergy = GLES20.glGetUniformLocation(sphereProg, "uEnergy")
 
         rPos = GLES20.glGetAttribLocation(ringProg, "aPos")
         rUv = GLES20.glGetAttribLocation(ringProg, "aUV")
@@ -112,6 +159,8 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         pMvp = GLES20.glGetUniformLocation(particleProg, "uMVP")
         pTime = GLES20.glGetUniformLocation(particleProg, "uTime")
         pScale = GLES20.glGetUniformLocation(particleProg, "uPointScale")
+        pColA = GLES20.glGetUniformLocation(particleProg, "uColA")
+        pColB = GLES20.glGetUniformLocation(particleProg, "uColB")
 
         val sphere = sphereData(32, 48)
         sphereCount = sphere.size / 3
@@ -125,7 +174,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         particleCount = particles.size / 4
         particleBuf = floatBuffer(particles)
 
-        startNs = System.nanoTime()
+        lastNs = 0L
         ready = true
     }
 
@@ -140,12 +189,30 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         if (!ready) return
-        val t = (System.nanoTime() - startNs) / 1_000_000_000f
-        val pulse = 1f + 0.025f * sin(t * 1.6f)
+
+        val now = System.nanoTime()
+        val dt = if (lastNs == 0L) 0f else ((now - lastNs) / 1_000_000_000f).coerceAtMost(0.05f)
+        lastNs = now
+
+        // हालत बदलने पर रंग, ऊर्जा और गति धीरे-धीरे बदलते हैं
+        val goal = lookOf(target)
+        val k = (dt * 3.5f).coerceAtMost(1f)
+        energy += (goal.energy - energy) * k
+        pulseAmp += (goal.pulse - pulseAmp) * k
+        speed += (goal.speed - speed) * k
+        for (i in 0..2) {
+            colA[i] += (goal.a[i] - colA[i]) * k
+            colB[i] += (goal.b[i] - colB[i]) * k
+        }
+        phase += dt * speed
+
+        val t = phase
+        // अनियमित धड़कन: Listening और Speaking में ज़्यादा जीवंत लगती है
+        val pulse = 1f + pulseAmp * (0.5f + 0.5f * sin(t * 2.2f) * sin(t * 5.3f))
 
         // 1. घूमते rings (सबसे पीछे)
-        drawRing(t, 72f, -18f, t * 22f, 0.10f, 0.86f, 1.0f, 0f)
-        drawRing(t, 84f, 35f, -t * 16f, 0.96f, 0.24f, 0.95f, 2.1f)
+        drawRing(t, 72f, -18f, t * 22f, colA, 0f)
+        drawRing(t, 84f, 35f, -t * 16f, colB, 2.1f)
         // 2. मुख्य glass orb
         drawSphere(t, pulse)
         // 3. चक्कर काटते कण
@@ -154,7 +221,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
 
     private fun drawRing(
         t: Float, tiltX: Float, tiltZ: Float, spin: Float,
-        r: Float, g: Float, b: Float, seed: Float
+        col: FloatArray, seed: Float
     ) {
         val buf = ringBuf ?: return
         Matrix.setIdentityM(model, 0)
@@ -166,7 +233,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         GLES20.glUseProgram(ringProg)
         GLES20.glUniformMatrix4fv(rMvp, 1, false, mvp, 0)
         GLES20.glUniform1f(rTime, t)
-        GLES20.glUniform3f(rColor, r, g, b)
+        GLES20.glUniform3f(rColor, col[0], col[1], col[2])
         GLES20.glUniform1f(rSeed, seed)
 
         buf.position(0)
@@ -188,6 +255,9 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         GLES20.glUseProgram(sphereProg)
         GLES20.glUniformMatrix4fv(sMvp, 1, false, mvp, 0)
         GLES20.glUniform1f(sTime, t)
+        GLES20.glUniform3f(sColA, colA[0], colA[1], colA[2])
+        GLES20.glUniform3f(sColB, colB[0], colB[1], colB[2])
+        GLES20.glUniform1f(sEnergy, energy)
 
         buf.position(0)
         GLES20.glEnableVertexAttribArray(sPos)
@@ -201,6 +271,8 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         GLES20.glUniformMatrix4fv(pMvp, 1, false, vp, 0)
         GLES20.glUniform1f(pTime, t)
         GLES20.glUniform1f(pScale, density)
+        GLES20.glUniform3f(pColA, colA[0], colA[1], colA[2])
+        GLES20.glUniform3f(pColB, colB[0], colB[1], colB[2])
 
         buf.position(0)
         GLES20.glEnableVertexAttribArray(pParam)
@@ -317,19 +389,20 @@ private const val SPHERE_FS = """
 precision mediump float;
 varying vec3 vN;
 uniform float uTime;
+uniform float uEnergy;
+uniform vec3 uColA;
+uniform vec3 uColB;
 void main() {
     vec3 n = normalize(vN);
     float facing = n.z;
     float fres = pow(1.0 - clamp(facing, 0.0, 1.0), 2.2);
     vec3 violet = vec3(0.36, 0.12, 0.92);
     vec3 deep = vec3(0.07, 0.02, 0.28);
-    vec3 pink = vec3(0.96, 0.24, 0.95);
-    vec3 cyan = vec3(0.10, 0.86, 1.0);
     vec3 L = normalize(vec3(-0.45, 0.6, 0.75));
     float diff = max(dot(n, L), 0.0);
     float bandMix = 0.5 + 0.5 * n.y;
-    vec3 col = mix(deep, violet, bandMix) * (0.45 + 0.75 * diff);
-    col += mix(pink, cyan, bandMix) * fres * 1.1;
+    vec3 col = mix(deep, violet, bandMix) * (0.45 + 0.75 * diff + 0.3 * uEnergy);
+    col += mix(uColB, uColA, bandMix) * fres * (0.9 + 0.4 * uEnergy);
     vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
     col += vec3(1.0) * pow(max(dot(n, H), 0.0), 48.0) * 0.7;
 
@@ -342,9 +415,9 @@ void main() {
     vec2 g = vec2(4.0 * r2 * p.x - 4.0 * a2 * p.x, 4.0 * r2 * p.y + 4.0 * a2 * p.y);
     float d = abs(f) / max(length(g), 0.0001);
     float line = smoothstep(0.05, 0.0, d);
-    float glow = exp(-d * 7.0) * 0.55;
+    float glow = exp(-d * 7.0) * (0.45 + 0.5 * uEnergy);
     float front = smoothstep(0.1, 0.5, facing);
-    vec3 infCol = mix(cyan, pink, 0.5 + 0.5 * sin(uTime * 0.8 + p.x * 3.0));
+    vec3 infCol = mix(uColA, uColB, 0.5 + 0.5 * sin(uTime * 0.8 + p.x * 3.0));
     col += infCol * glow * front;
     col = mix(col, infCol * 1.5 + vec3(0.25), line * front);
     gl_FragColor = vec4(col, 1.0);
@@ -383,6 +456,8 @@ attribute vec4 aParam;
 uniform mat4 uMVP;
 uniform float uTime;
 uniform float uPointScale;
+uniform vec3 uColA;
+uniform vec3 uColB;
 varying vec4 vCol;
 void main() {
     float a = aParam.x + uTime * aParam.z;
@@ -391,7 +466,7 @@ void main() {
     gl_PointSize = aParam.w * uPointScale;
     float tint = step(0.5, fract(aParam.x * 0.159));
     float tw = 0.5 + 0.5 * sin(uTime * 2.0 + aParam.x * 4.0);
-    vCol = vec4(mix(vec3(0.10, 0.86, 1.0), vec3(0.96, 0.24, 0.95), tint), tw);
+    vCol = vec4(mix(uColA, uColB, tint), tw);
 }
 """
 
