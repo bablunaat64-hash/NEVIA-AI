@@ -148,6 +148,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
     private var sColA = 0; private var sColB = 0; private var sEnergy = 0; private var sMode = 0
     private var rPos = 0; private var rUv = 0; private var rMvp = 0
     private var rTime = 0; private var rColor = 0; private var rSeed = 0
+    private var rFade = 0
     private var pParam = 0; private var pMvp = 0; private var pTime = 0; private var pScale = 0
     private var pColA = 0; private var pColB = 0
 
@@ -198,6 +199,7 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         rTime = GLES20.glGetUniformLocation(ringProg, "uTime")
         rColor = GLES20.glGetUniformLocation(ringProg, "uColor")
         rSeed = GLES20.glGetUniformLocation(ringProg, "uSeed")
+        rFade = GLES20.glGetUniformLocation(ringProg, "uFade")
 
         pParam = GLES20.glGetAttribLocation(particleProg, "aParam")
         pMvp = GLES20.glGetUniformLocation(particleProg, "uMVP")
@@ -273,18 +275,19 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         // बात का विषय (Listening में NEVIA orb ही रहेगा)
         val listening = state == NeviaState.Listening
         val words = if (listening) emptySet() else wordsOf()
-        val topic = topicOf(words)
+        // AI ने दृश्य चुना हो तो पृथ्वी/सूरज वाला गोला उसे न ढके
+        val topic = if (HologramState.emoji.isBlank()) topicOf(words) else 0f
         val emoji = if (listening || topic > 0f) "" else emojiOf(words)
 
-        // 1. घूमते rings (सबसे पीछे)
-        drawRing(t, 72f, -18f, t * 22f, colA, 0f)
-        drawRing(t, 84f, 35f, -t * 16f, colB, 2.1f)
-        // Executing में एक तेज़ अतिरिक्त ring
-        if (exec) drawRing(t, 60f, 20f, -t * 40f, OrbCyan, 4.0f)
-        // 2. आकार हो तो कणों का hologram, वरना glass orb
+        // hologram में projector base, वरना घूमते rings और glass orb
         if (emoji.isEmpty()) {
+            drawRing(t, 72f, -18f, t * 22f, colA, 0f)
+            drawRing(t, 84f, 35f, -t * 16f, colB, 2.1f)
+            // Executing में एक तेज़ अतिरिक्त ring
+            if (exec) drawRing(t, 60f, 20f, -t * 40f, OrbCyan, 4.0f)
             drawSphere(t, pulse, glowEnergy, topic)
         } else {
+            drawBase(t)
             hologram.draw(vp, emoji, dt, t, level, colA)
         }
         // 3. चक्कर काटते कण
@@ -295,14 +298,33 @@ private class LiveOrbRenderer(private val density: Float) : GLSurfaceView.Render
         t: Float, tiltX: Float, tiltZ: Float, spin: Float,
         col: FloatArray, seed: Float
     ) {
-        val buf = ringBuf ?: return
         Matrix.setIdentityM(model, 0)
         Matrix.rotateM(model, 0, tiltZ, 0f, 0f, 1f)
         Matrix.rotateM(model, 0, tiltX, 1f, 0f, 0f)
         Matrix.rotateM(model, 0, spin, 0f, 1f, 0f)
         Matrix.multiplyMM(mvp, 0, vp, 0, model, 0)
 
+        paintRing(t, col, seed, 1f)
+    }
+
+    // नीचे का projector: गोल base और ऊपर उठती रोशनी के छल्ले
+    private fun drawBase(t: Float) {
+        for (i in 0..4) {
+            val rise = if (i < 2) 0f else (t * 0.3f + i / 3f) % 1f
+            val size = if (i == 1) 0.45f else 0.75f - rise * 0.2f
+            Matrix.setIdentityM(model, 0)
+            Matrix.translateM(model, 0, 0f, -1.35f + rise * 0.8f, 0f)
+            Matrix.rotateM(model, 0, 12f, 1f, 0f, 0f)
+            Matrix.scaleM(model, 0, size, size, size)
+            Matrix.multiplyMM(mvp, 0, vp, 0, model, 0)
+            paintRing(t, if (i == 1) colB else colA, i * 1.7f, if (i < 2) 1f else 0.5f * (1f - rise))
+        }
+    }
+
+    private fun paintRing(t: Float, col: FloatArray, seed: Float, fade: Float) {
+        val buf = ringBuf ?: return
         GLES20.glUseProgram(ringProg)
+        GLES20.glUniform1f(rFade, fade)
         GLES20.glUniformMatrix4fv(rMvp, 1, false, mvp, 0)
         GLES20.glUniform1f(rTime, t)
         GLES20.glUniform3f(rColor, col[0], col[1], col[2])
@@ -566,12 +588,13 @@ varying vec2 vUV;
 uniform float uTime;
 uniform vec3 uColor;
 uniform float uSeed;
+uniform float uFade;
 void main() {
     float edge = 1.0 - abs(vUV.y * 2.0 - 1.0);
     edge = edge * edge;
     float ang = vUV.x * 6.2831853;
     float sweep = 0.5 + 0.5 * sin(ang * 3.0 - uTime * 1.3 + uSeed);
-    float a = edge * (0.55 + 0.45 * sweep);
+    float a = edge * (0.55 + 0.45 * sweep) * uFade;
     gl_FragColor = vec4(uColor * a, a);
 }
 """
