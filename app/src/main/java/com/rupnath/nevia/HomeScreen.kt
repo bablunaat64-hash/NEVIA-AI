@@ -60,6 +60,7 @@ fun HomeScreen(onKey: () -> Unit) {
             "Chat" -> showChat = true
             "Yaadein" -> showYaadein = true
             "Assistant" -> showAssistant = true
+            "Home" -> Unit
             else -> soon(it)
         }
     }
@@ -259,12 +260,45 @@ fun HomeScreen(onKey: () -> Unit) {
         }
     }
 
-    if (showFiles) {
-        FilesScreen(onBack = { showFiles = false })
-        return
+    // Create, Files, Chat और Yaadein पर भी नीचे की पट्टी
+    val tab = when {
+        showFiles -> "Files"
+        showCreate -> "Create"
+        showYaadein -> "Yaadein"
+        showChat -> "Chat"
+        else -> null
     }
-    if (showCreate) {
-        CreateScreen(onBack = { showCreate = false })
+    if (tab != null) {
+        Column(Modifier.fillMaxSize().neviaBackground()) {
+            // नीचे की जगह पट्टी लेती है, इसलिए screen दोबारा खाली जगह न छोड़े
+            val body = if (typing) Modifier else Modifier.consumeWindowInsets(WindowInsets.navigationBars)
+            Box(Modifier.weight(1f).fillMaxWidth().then(body)) {
+                when (tab) {
+                    "Files" -> FilesScreen(onBack = { showFiles = false })
+                    "Create" -> CreateScreen(onBack = { showCreate = false })
+                    "Yaadein" -> YaadeinScreen(onBack = { showYaadein = false })
+                    else -> ChatScreen(onBack = { showChat = false }, onKey = onKey)
+                }
+            }
+            if (!typing) {
+                NeviaNavBar(
+                    onMic = {
+                        // Chat का अपना mic है, इसलिए Live के लिए Home पर आते हैं
+                        showChat = false
+                        tapMic()
+                    },
+                    liveOn = liveOn,
+                    current = tab,
+                    onSoon = {
+                        showFiles = false
+                        showCreate = false
+                        showYaadein = false
+                        showChat = false
+                        open(it)
+                    }
+                )
+            }
+        }
         return
     }
     if (showAssistant) {
@@ -278,16 +312,8 @@ fun HomeScreen(onKey: () -> Unit) {
         )
         return
     }
-    if (showYaadein) {
-        YaadeinScreen(onBack = { showYaadein = false })
-        return
-    }
     if (showImage) {
         ImageScreen(onBack = { showImage = false })
-        return
-    }
-    if (showChat) {
-        ChatScreen(onBack = { showChat = false }, onKey = onKey)
         return
     }
     if (showNotes) {
@@ -384,7 +410,7 @@ fun HomeScreen(onKey: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
         }
-        if (!typing) NeviaNavBar(onMic = { tapMic() }, liveOn = liveOn, onSoon = open)
+        if (!typing) NeviaNavBar(onMic = { tapMic() }, liveOn = liveOn, current = "Home", onSoon = open)
     }
 
     SettingsMenu(
