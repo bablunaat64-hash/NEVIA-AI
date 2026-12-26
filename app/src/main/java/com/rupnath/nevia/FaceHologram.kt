@@ -5,8 +5,10 @@ import android.graphics.BitmapFactory
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import android.opengl.Matrix
+import android.os.SystemClock
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 import kotlin.math.sin
 
 // काला background, projector की रोशनी और NEVIA का होलोग्राम चेहरा
@@ -19,6 +21,10 @@ class FaceHologram(private val res: Resources) {
     private var face = 0
     private var texture = 0
     private val points = FacePoints()
+    private val random = java.util.Random()
+    private var nextBlink = 0L
+    private var talk = 0f
+    private var laugh = 0f
 
     fun create() {
         back = program(BACK_VS, BACK_FS)
@@ -51,22 +57,51 @@ class FaceHologram(private val res: Resources) {
     // open: 0 = मुँह बंद, 1 = पूरा खुला
     fun drawFace(vp: FloatArray, time: Float, open: Float) {
         if (face == 0) return
+        val now = SystemClock.uptimeMillis()
+        val sec = (now % 1_000_000L) / 1000f
+        // बोलना और हँसना धीरे शुरू और धीरे बंद होते हैं
+        talk += ((if (open > 0.03f) 1f else 0f) - talk) * 0.05f
+        laugh += ((if (now < FaceMood.laughUntil) 1f else 0f) - laugh) * 0.12f
+
+        // पलक: हर 3 से 5 सेकंड में, लगभग 0.2 सेकंड की
+        if (now > nextBlink + 200L) nextBlink = now + 3000L + random.nextInt(2000)
+        val part = (now - nextBlink) / 200f
+        val blink = if (part in 0f..1f) sin(part * 3.14159f) else 0f
+
+        // हर कुछ सेकंड में हल्की मुस्कान
+        val wave = maxOf(0f, sin(sec * 0.8f))
+        val laughMouth = laugh * (0.45f + 0.35f * abs(sin(sec * 14f)))
+        val pose = FacePose(
+            open = maxOf(open, laughMouth),
+            smile = maxOf(wave * wave * 0.8f, laugh),
+            blink = maxOf(blink, laugh * 0.55f),
+            wave1 = (sec * 1.4f) % 6.2831855f,
+            wave2 = (sec * 1.1f) % 6.2831855f
+        )
+
+        // बोलते वक्त सिर हल्का हिलता है, हँसते वक्त उछलता है
+        val bob = sin(sec * 1.3f) * 0.02f + sin(sec * 4f) * 0.008f * talk +
+            abs(sin(sec * 9f)) * 0.03f * laugh
         Matrix.setIdentityM(model, 0)
-        Matrix.translateM(model, 0, sin(time * 0.4f) * 0.03f, 0.2f + sin(time * 1.3f) * 0.02f, 0f)
-        Matrix.rotateM(model, 0, sin(time * 0.5f) * 3f, 0f, 1f, 0f)
-        Matrix.scaleM(model, 0, 1.45f, 1.45f, 1f)
+        Matrix.translateM(model, 0, sin(sec * 0.4f) * 0.03f, 0.2f + bob, 0f)
+        Matrix.rotateM(model, 0, sin(sec * 0.5f) * 3f, 0f, 1f, 0f)
+        Matrix.rotateM(model, 0, sin(sec * 1.9f) * 1.6f * talk, 0f, 0f, 1f)
+        Matrix.scaleM(model, 0, 1.45f, 1.45f, 1.45f)
         Matrix.multiplyMM(mvp, 0, vp, 0, model, 0)
 
         GLES20.glUseProgram(face)
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(face, "uMVP"), 1, false, mvp, 0)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(face, "uOpen"), open)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(face, "uScroll"), (time * 1.5f) % 1f)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(face, "uOpen"), pose.open)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(face, "uSmile"), pose.smile)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(face, "uBlink"), pose.blink)
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(face, "uWave"), pose.wave1, pose.wave2)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(face, "uScroll"), (sec * 1.5f) % 1f)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(face, "uTex"), 0)
         drawQuad(face)
         // ऊपर बारीक 3D कण
-        points.draw(mvp, time, open)
+        points.draw(mvp, sec, pose)
     }
 
     private fun drawQuad(p: Int) {
@@ -149,16 +184,19 @@ void main() {
 precision mediump float;
 varying vec2 vUv;
 uniform sampler2D uTex;
-uniform float uOpen;
 uniform float uScroll;
+""" + FACE_MOVE + FACE_LID + """
 void main() {
-    // होंठ: इस image में मुँह x = 0.51, y = 0.497 पर है
-    float side = 1.0 - smoothstep(0.025, 0.065, abs(vUv.x - 0.51));
+    vec2 src = vUv - faceMove(vUv);
+    vec3 c = texture2D(uTex, src).rgb;
+    vec2 lid = faceLid(src);
+    vec3 skin = texture2D(uTex, src + vec2(0.0, 0.048)).rgb;
+    c = mix(c, skin, lid.x);
+    c = mix(c, vec3(0.75, 0.65, 1.0), lid.y);
+    // खुले मुँह का अंदरूनी हिस्सा
     float below = vUv.y - 0.497;
-    float jaw = step(0.0, below) * (1.0 - smoothstep(0.03, 0.11, below));
-    float shift = uOpen * 0.022 * side * jaw;
-    vec3 c = texture2D(uTex, vec2(vUv.x, vUv.y - shift)).rgb;
-    if (below > 0.0 && below < shift) c *= 0.2;
+    float side = 1.0 - smoothstep(0.025, 0.065, abs(vUv.x - 0.51));
+    if (below > 0.0 && below < uOpen * 0.022 * side) c *= 0.2;
     float line = fract(gl_FragCoord.y / 9.0 + uScroll);
     c *= 0.85 + 0.15 * step(0.4, line);
     c *= 1.0 - smoothstep(0.82, 1.0, vUv.y);
