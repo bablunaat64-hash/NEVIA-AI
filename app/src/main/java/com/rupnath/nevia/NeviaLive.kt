@@ -29,6 +29,18 @@ class NeviaLive(
     private val userText = StringBuilder()
     private val modelText = StringBuilder()
 
+    // कोड के इंतज़ार में बोली गई बात, इसे AI नहीं, ऐप जाँचता है
+    private val codeText = StringBuilder()
+    private val checkCode = Runnable {
+        val said = codeText.toString().trim()
+        codeText.clear()
+        if (said.isNotEmpty() && NeviaCode.waiting(context)) {
+            NeviaCode.check(context, said) { result ->
+                if (result.startsWith("ऐप ने").not()) say(result)
+            }
+        }
+    }
+
     // NEVIA का जवाब पूरा हुआ, अगली बात पर पुराना दृश्य हटेगा
     @Volatile
     private var turnDone = false
@@ -65,6 +77,8 @@ class NeviaLive(
 
     fun stop() {
         flushText()
+        main.removeCallbacks(checkCode)
+        codeText.clear()
         HologramState.emoji = ""
         turnDone = false
         // live बंद तो कैमरा भी बंद
@@ -90,6 +104,20 @@ class NeviaLive(
         modelText.clear()
         if (u.isNotEmpty()) onLiveText("user", u)
         if (m.isNotEmpty()) onLiveText("model", m)
+    }
+
+    // ऐप की अपनी आवाज़ बज रही है या नहीं
+    private fun appSpeaking(): Boolean =
+        runCatching { NeviaCode.speaking() }.getOrDefault(false)
+
+    // कोड के टुकड़े जोड़ो, बोलना रुकने के थोड़ी देर बाद जाँचो
+    private fun hearCode(piece: String) {
+        main.post {
+            if (appSpeaking()) return@post
+            codeText.append(piece)
+            main.removeCallbacks(checkCode)
+            main.postDelayed(checkCode, 1500)
+        }
     }
 
     // Yaadein वाली बातें Live में भी; "यादें चालू" बंद हो तो कुछ नहीं जाता
@@ -140,10 +168,14 @@ class NeviaLive(
             "Only lock at that time. Never unlock on your own when a time is given. " +
             "To lock now, call phone_command with 'phone lock'. " +
             "When the user asks to unlock, call phone_command with 'phone unlock'. " +
-            "After a timed lock the app asks for a secret code. When the user then says " +
-            "the code, call phone_command with 'secret code <exactly what the user said, " +
-            "in Hindi script>'. Send every attempt, even if it sounds wrong. " +
-            "Never guess, suggest or repeat the code. The app checks it. " +
+            "The app itself asks for and checks any secret code. Never say, guess, hint at " +
+            "or repeat a secret code. " +
+            "When someone asks about the phone's secret code or unlock code, call " +
+            "phone_command with 'lock code question'. When someone asks about a code " +
+            "without saying which code, call phone_command with 'code question'. " +
+            "Never answer those yourself. For other clearly named codes, such as a PIN " +
+            "code or program code, answer normally. " +
+            "If a result gives you a line to say, say exactly that line and nothing else. " +
             "If a result says the app has already spoken, stay completely silent. " +
             "To play a song on YouTube, call phone_command with 'youtube play <song name>' " +
             "in one single call, do not split it into steps. " +
@@ -201,7 +233,7 @@ class NeviaLive(
             "'device info' for RAM, model and battery, 'app list' for installed apps count, " +
             "'most used app today', 'most used app this week', " +
             "'phone lock' to lock the phone, 'phone unlock' to unlock it, " +
-            "'secret code <words>' with the words in Hindi script as the user said them, " +
+            "'lock code question', 'code question', " +
             "'message <contact name or digits>: <text>' for SMS, " +
             "'whatsapp <contact name or digits>: <text>' for WhatsApp, " +
             "'timer <number> second|minute|ghante', " +
@@ -297,12 +329,12 @@ class NeviaLive(
                         turnDone = false
                         HologramState.emoji = ""
                     }
-                    userText.append(it)
+                    if (NeviaCode.waiting(context)) hearCode(it) else userText.append(it)
                 }
             }
             // NEVIA की बोली बात का text
             content.optJSONObject("outputTranscription")?.optString("text")?.let {
-                if (it.isNotEmpty()) modelText.append(it)
+                if (it.isNotEmpty() && !NeviaCode.waiting(context)) modelText.append(it)
             }
 
             if (content.optBoolean("interrupted")) {
@@ -314,6 +346,9 @@ class NeviaLive(
                 turnDone = true
                 main.post { if (ws === socket) flushText() }
             }
+
+            // कोड के इंतज़ार में AI की आवाज़ नहीं बजेगी
+            if (NeviaCode.waiting(context)) return
 
             val parts = content.optJSONObject("modelTurn")?.optJSONArray("parts") ?: return
             for (i in 0 until parts.length()) {
@@ -330,7 +365,20 @@ class NeviaLive(
             if (ws !== socket) return
             val call = calls.getJSONObject(i)
             val args = call.optJSONObject("args")
-            when (call.optString("name")) {
+            val name = call.optString("name")
+            // कोड के इंतज़ार में AI का कोई काम नहीं चलेगा
+            if (NeviaCode.waiting(context)) {
+                respond(ws, call, "ऐप ने अपनी आवाज़ में बता दिया है। आप कुछ मत बोलिए")
+                continue
+            }
+            // लॉक फ़ोन पर ऐप, कैमरा और screen के काम बंद
+            val needsUnlock = name == "camera" || name == "create_website" ||
+                name == "screen_step" || name == "screen_task"
+            if (needsUnlock && !NeviaCode.allowed(context, name)) {
+                respond(ws, call, LOCKED_LINE)
+                continue
+            }
+            when (name) {
                 "laugh" -> {
                     FaceMood.laugh()
                     respond(ws, call, "ok")
@@ -354,10 +402,13 @@ class NeviaLive(
         // खुलने में कुछ सेकंड लगते हैं, नतीजा बाद में भेजते हैं
         val later: (String) -> Unit = { if (ws === socket) respond(ws, call, it) }
         when {
+            !NeviaCode.allowed(context, lower) -> respond(ws, call, LOCKED_LINE)
             lower == "phone lock" -> respond(ws, call, NeviaCode.lock(context))
             lower == "phone unlock" -> NeviaCode.unlock(context, later)
-            lower.startsWith("secret code") ->
-                NeviaCode.check(context, command.drop("secret code".length), later)
+            lower == "lock code question" ->
+                respond(ws, call, NeviaCode.codeQuestion(context, true))
+            lower == "code question" ->
+                respond(ws, call, NeviaCode.codeQuestion(context, false))
             lower == "notifications" -> respond(ws, call, notifications())
             else -> respond(
                 ws, call,
@@ -477,7 +528,9 @@ class NeviaLive(
 
     private fun sendAudio(ws: WebSocket, chunk: ByteArray) {
         if (ws !== socket || ws.queueSize() > 600_000) return
-        sendMedia(ws, "audio", chunk, "audio/pcm;rate=16000")
+        // ऐप की अपनी आवाज़ कोड न मानी जाए, इसलिए तब खाली आवाज़ भेजते हैं
+        val data = if (appSpeaking()) ByteArray(chunk.size) else chunk
+        sendMedia(ws, "audio", data, "audio/pcm;rate=16000")
     }
 
     // internet धीमा हो तो तस्वीर छोड़ देते हैं, ताकि आवाज़ न अटके
@@ -503,6 +556,9 @@ class NeviaLive(
     }
 
     companion object {
+        private const val LOCKED_LINE =
+            "सिर्फ़ यही लाइन बोलिए, और कुछ नहीं: बॉस, पहले आपको फ़ोन अनलॉक करना पड़ेगा।"
+
         // अभी चल रहा Live, NeviaActions के नतीजे भेजने के लिए
         @Volatile
         private var current: NeviaLive? = null
