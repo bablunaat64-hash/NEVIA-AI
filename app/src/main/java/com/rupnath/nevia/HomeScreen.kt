@@ -48,6 +48,7 @@ fun HomeScreen(onKey: () -> Unit) {
     var showVoice by remember { mutableStateOf(false) }
     var showPerms by remember { mutableStateOf(false) }
     var showAdvPerms by remember { mutableStateOf(false) }
+    var showBrowser by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var attachOpen by remember { mutableStateOf(false) }
@@ -228,6 +229,7 @@ fun HomeScreen(onKey: () -> Unit) {
         showChat = false
         showYaadein = false
         showAssistant = false
+        showBrowser = false
         CreateRequest.pending = asked
         showCreate = true
     }
@@ -252,7 +254,7 @@ fun HomeScreen(onKey: () -> Unit) {
 
     // दूसरी screen पर भी Live चालू; Chat और Voice का अपना mic/आवाज़ है, वहाँ बंद
     val away = showFiles || showCreate || showImage || showChat ||
-        showNotes || showVoice || showPerms || showAdvPerms || showYaadein || showAssistant
+        showNotes || showVoice || showPerms || showAdvPerms || showYaadein || showAssistant || showBrowser
     LaunchedEffect(away, showChat, showVoice) {
         if (away) {
             NeviaCamera.close()
@@ -326,6 +328,10 @@ fun HomeScreen(onKey: () -> Unit) {
     }
     if (showPerms) {
         PermissionsSettingsScreen(onBack = { showPerms = false })
+        return
+    }
+    if (showBrowser) {
+        BrowserHistoryScreen(onBack = { showBrowser = false })
         return
     }
     if (showAdvPerms) {
@@ -423,6 +429,7 @@ fun HomeScreen(onKey: () -> Unit) {
                 "voice" -> showVoice = true
                 "permissions" -> showPerms = true
                 "advanced" -> showAdvPerms = true
+                "browser" -> showBrowser = true
                 else -> soon(id)
             }
         }
