@@ -6,16 +6,23 @@ on:
 
 jobs:
   engine:
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
     env:
       OBSCURA_COMMIT: 508d54ebe01904df040f5952761a2c1b672dff4a
       V8_FROM_SOURCE: "1"
+      GN_ARGS: "use_glib=false default_min_sdk_version=26"
+      LIBCLANG_PATH: /usr/lib/llvm-19/lib
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE: sccache
     steps:
       - name: Free disk space
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           df -h /
+
+      - name: Compiler cache
+        uses: mozilla-actions/sccache-action@v0.0.9
 
       - name: Get Obscura source
         run: |
@@ -27,18 +34,28 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake clang libclang-dev llvm-dev ninja-build
+          sudo apt-get install -y cmake clang-19 libclang-19-dev llvm-19-dev ninja-build
           rustup target add aarch64-linux-android
+
+      - name: Fix V8 for Android
+        working-directory: obscura
+        run: |
+          cargo fetch
+          V8=$(echo $HOME/.cargo/registry/src/*/v8-150.4.0)
+          sed -i '/ANDROID_NDK_VERSION_ROLL/d' $V8/build/config/android/BUILD.gn
+          mkdir -p $V8/third_party/android_toolchain
+          ln -sfn ../android_ndk $V8/third_party/android_toolchain/ndk
 
       - name: Build for Android arm64
         working-directory: obscura
         run: |
           set -o pipefail
-          BIN=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$BIN/aarch64-linux-android26-clang
-          export CC_aarch64_linux_android=$BIN/aarch64-linux-android26-clang
-          export CXX_aarch64_linux_android=$BIN/aarch64-linux-android26-clang++
-          export AR_aarch64_linux_android=$BIN/llvm-ar
+          TC=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$TC/bin/aarch64-linux-android26-clang
+          export CC_aarch64_linux_android=$TC/bin/aarch64-linux-android26-clang
+          export CXX_aarch64_linux_android=$TC/bin/aarch64-linux-android26-clang++
+          export AR_aarch64_linux_android=$TC/bin/llvm-ar
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--sysroot=$TC/sysroot"
           cargo build --release --target aarch64-linux-android -p obscura-cli --bin obscura --no-default-features 2>&1 | tee ../build.log
 
       - name: Upload engine
