@@ -5,29 +5,21 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.media.MediaPlayer
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
-import android.speech.tts.TextToSpeech
-import java.util.Locale
 
-// तय समय पर फ़ोन लॉक करना और लॉक के बाद बोलना
+// तय समय पर फ़ोन लॉक करना
 object NeviaScheduler {
 
     private const val ACTION_LOCK = "com.rupnath.nevia.SCHEDULE_LOCK"
     private const val EXTRA_KIND = "kind"
 
-    // लॉक होने के बाद NEVIA का वाक्य
-    const val AFTER_LOCK_LINE =
-        "बॉस, आपके आदेश से फ़ोन लॉक कर दिया गया है। अनलॉक करने के लिए सीक्रेट कोड बताइए।"
+    const val AFTER_LOCK_LINE = "बॉस, आपके आदेश से फ़ोन लॉक कर दिया गया है।"
 
     private const val FAIL_LINE =
         "बॉस, समय पर फ़ोन लॉक नहीं हो पाया। Accessibility चालू कीजिए।"
-
-    private var tts: TextToSpeech? = null
-    private var player: MediaPlayer? = null
 
     fun scheduleLock(context: Context, atMillis: Long, label: String): String {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -48,25 +40,6 @@ object NeviaScheduler {
         return "ठीक $time पर $label, Boss। समय तय कर दिया है"
     }
 
-    // res/raw में audio हो तो वही चलेगा, वरना फ़ोन की आवाज़ बोलेगी
-    private fun speak(context: Context, line: String, audioName: String) {
-        val app = context.applicationContext
-        val id = app.resources.getIdentifier(audioName, "raw", app.packageName)
-        if (id != 0) {
-            player?.release()
-            player = MediaPlayer.create(app, id)
-            player?.start()
-            return
-        }
-        tts?.shutdown()
-        tts = TextToSpeech(app) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("hi", "IN")
-                tts?.speak(line, TextToSpeech.QUEUE_FLUSH, null, "nevia_lock")
-            }
-        }
-    }
-
     class ScheduleReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != ACTION_LOCK) return
@@ -78,10 +51,11 @@ object NeviaScheduler {
                 .acquire(15_000L)
 
             val locked = NeviaAccessibilityService.active?.lockScreen() == true
+            if (locked) NeviaCode.markTimed(app)
             val line = if (locked) AFTER_LOCK_LINE else FAIL_LINE
             NeviaLive.announce(line)
             Handler(Looper.getMainLooper()).postDelayed({
-                speak(app, line, if (locked) "lock_line" else "lock_failed")
+                NeviaCode.play(app, if (locked) "lock_line" else "lock_failed", line)
             }, 1200)
         }
     }
