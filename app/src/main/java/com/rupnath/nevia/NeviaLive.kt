@@ -163,6 +163,7 @@ class NeviaLive(
             "'open <app name>', 'open settings', 'torch on', 'torch off', " +
             "'volume badhao', 'volume kam', 'gaana play', 'gaana pause', 'gaana next', " +
             "'battery', 'notifications', 'call <digits>', 'call <contact name>', " +
+            "'phone lock' to lock the phone, 'phone unlock' to unlock it, " +
             "'message <contact name or digits>: <text>' for SMS, " +
             "'whatsapp <contact name or digits>: <text>' for WhatsApp, " +
             "'timer <number> second|minute|ghante', " +
@@ -307,13 +308,19 @@ class NeviaLive(
                 "screen_task" -> agent(ws, call, args?.optString("goal").orEmpty(), NeviaMode.AUTO)
                 else -> {
                     val command = args?.optString("command").orEmpty()
-                    val result = if (command.trim().equals("notifications", ignoreCase = true)) {
-                        notifications()
-                    } else {
-                        NeviaActions.run(context, command)
-                            ?: "यह command नहीं पहचानी गई, काम नहीं हुआ"
+                    when (command.trim().lowercase()) {
+                        "phone lock" -> respond(ws, call, NeviaUnlock.lock(context).message)
+                        // खुलने में कुछ सेकंड लगते हैं, नतीजा बाद में भेजते हैं
+                        "phone unlock" -> NeviaUnlock.unlock(context) {
+                            if (ws === socket) respond(ws, call, it.message)
+                        }
+                        "notifications" -> respond(ws, call, notifications())
+                        else -> respond(
+                            ws, call,
+                            NeviaActions.run(context, command)
+                                ?: "यह command नहीं पहचानी गई, काम नहीं हुआ"
+                        )
                     }
-                    respond(ws, call, result)
                 }
             }
         }
