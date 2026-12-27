@@ -25,7 +25,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -35,13 +38,32 @@ import kotlinx.coroutines.delay
 
 private class MenuEntry(val id: String, val title: String, val about: String, val icon: ImageVector)
 
+// Voice Unlock का अपना SVG icon: ताला और उसके अंदर mic
+private val voiceUnlockIcon: ImageVector =
+    ImageVector.Builder("VoiceUnlock", 24.dp, 24.dp, 24f, 24f)
+        .addPath(
+            pathData = addPathNodes("M8 10V7a4 4 0 0 1 8 0v3h-2V7a2 2 0 0 0-4 0v3z"),
+            fill = SolidColor(Color.Black)
+        )
+        .addPath(
+            pathData = addPathNodes(
+                "M6 9h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" +
+                    "M12 11.5a1.7 1.7 0 0 1 1.7 1.7v2.3a1.7 1.7 0 0 1-3.4 0v-2.3a1.7 1.7 0 0 1 1.7-1.7z" +
+                    "M11.3 18.2h1.4v2h-1.4z"
+            ),
+            pathFillType = PathFillType.EvenOdd,
+            fill = SolidColor(Color.Black)
+        )
+        .build()
+
 // menu में नई चीज़ जोड़नी हो तो इस list में जोड़ें
 private val menuEntries = listOf(
     MenuEntry("key", "API Key", "Gemini key डालें या बदलें", Icons.Rounded.VpnKey),
     MenuEntry("voice", "आवाज़", "NEVIA की आवाज़ चुनें", Icons.Rounded.RecordVoiceOver),
     MenuEntry("permissions", "Permissions", "Phone की इजाज़तें", Icons.Rounded.Security),
     MenuEntry("advanced", "एडवांस परमिशन", "Accessibility, battery और बाकी खास इजाज़तें", Icons.Rounded.Accessibility),
-    MenuEntry("browser", "Browser", "NEVIA की search history", Icons.Rounded.Language)
+    MenuEntry("browser", "Browser", "NEVIA की search history", Icons.Rounded.Language),
+    MenuEntry("unlock", "Voice Unlock", "आवाज़ से फ़ोन लॉक और अनलॉक", voiceUnlockIcon)
 )
 
 @Composable
@@ -66,6 +88,7 @@ fun SoftCard(selected: Boolean, onClick: () -> Unit, content: @Composable RowSco
 fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
     var picked by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    var showUnlock by remember { mutableStateOf(false) }
 
     BackHandler(enabled = open, onBack = onClose)
 
@@ -74,7 +97,12 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
         val id = picked ?: return@LaunchedEffect
         delay(180L)
         picked = null
-        onPick(id)
+        if (id == "unlock") {
+            showUnlock = true
+            onClose()
+        } else {
+            onPick(id)
+        }
     }
 
     val shown = menuEntries.filter {
@@ -150,6 +178,13 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
                 }
                 Spacer(Modifier.height(12.dp))
             }
+        }
+    }
+
+    // Voice Unlock screen; पीछे वाली screen पर touch न जाए
+    if (showUnlock) {
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+            VoiceUnlockScreen(onBack = { showUnlock = false })
         }
     }
 }
