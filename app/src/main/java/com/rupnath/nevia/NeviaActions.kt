@@ -54,15 +54,16 @@ object NeviaActions {
             val on = has("on", "ऑन", "chalu", "चालू", "jalao", "जलाओ", "jala", "जला")
 
             when {
-                // ---- नए commands: फ़ोन की जानकारी और usage ----
+                // ---- फ़ोन की जानकारी और usage ----
                 // "usage access" की Settings खोलना
-                has("usage") && has("access", "permission", "परमिशन", "इजाज़त", "kholo", "खोलो", "settings") ->
+                has("usage") &&
+                    has("access", "permission", "परमिशन", "इजाज़त", "kholo", "खोलो", "settings") ->
                     openUsageSettings(context)
 
-                // "सबसे ज़्यादा कौन सा ऐप" (इस हफ़्ते का या आज का)
+                // "सबसे ज़्यादा कौन सा ऐप": बिना "आज" के पिछले 7 दिन, "आज" हो तो आज का
                 has("sabse", "सबसे", "most", "zyada", "ज़्यादा", "jyada", "ज्यादा") &&
                     has("app", "ऐप", "apps", "ऐप्स", "इस्तेमाल", "use", "istemal") ->
-                    mostUsedApp(context, has("hafte", "हफ़्ते", "हफ्ते", "week", "हफ़्ता", "hafta"))
+                    mostUsedApp(context, week = !has("aaj", "आज", "today", "aj"))
 
                 // "कितने ऐप" / "कौन कौन से ऐप" वाले सवाल, "open" से पहले
                 has("app", "ऐप", "apps", "ऐप्स") &&
@@ -72,7 +73,8 @@ object NeviaActions {
 
                 // फ़ोन की जानकारी: मॉडल, RAM, battery %
                 has("ram", "रैम", "model", "मॉडल", "phone", "फोन", "फ़ोन", "device", "डिवाइस") &&
-                    has("kitni", "कितनी", "kaun", "कौन", "konsa", "कौनसा", "कौन सा", "info", "जानकारी", "batao", "बताओ", "kya", "क्या") &&
+                    has("kitni", "कितनी", "kaun", "कौन", "konsa", "कौनसा", "कौन सा", "info",
+                        "जानकारी", "batao", "बताओ", "kya", "क्या") &&
                     !has("call", "कॉल", "message", "मैसेज", "open", "ओपन") ->
                     deviceInfo(context)
 
@@ -119,7 +121,7 @@ object NeviaActions {
         }
     }
 
-    // ---------- नए commands ----------
+    // ---------- फ़ोन की जानकारी और usage ----------
 
     private fun deviceInfo(context: Context): String {
         return NeviaDeviceInfo.summary(context)
