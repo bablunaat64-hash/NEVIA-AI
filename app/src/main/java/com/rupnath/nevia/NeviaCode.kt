@@ -12,13 +12,29 @@ object NeviaCode {
     private const val PREFS = "nevia_code"
     private const val MAX = 3
     private const val SILENT = "ऐप ने अपनी आवाज़ में बता दिया है। आप कुछ मत बोलिए"
+    private const val SAY = "सिर्फ़ यही लाइन बोलिए, और कुछ नहीं: "
+
+    // लॉक फ़ोन पर कोड पूछने के जवाब
+    private val replies = listOf(
+        "यह राज़ सिर्फ़ मेरे और मेरे बॉस के बीच है। बॉस को पूछने की ज़रूरत नहीं पड़ती।",
+        "अच्छी कोशिश थी! पर कोड मैं नहीं बताने वाली।",
+        "आप कोड मुझसे पूछ रहे हैं? मुझे शक है कि आप मेरे बॉस नहीं हैं।"
+    )
+
+    // लॉक फ़ोन पर सिर्फ़ ये command चलेंगी
+    private val safe = setOf(
+        "time now", "date now", "weekday now", "month now", "year now", "full date time",
+        "battery", "device info", "phone lock", "phone unlock",
+        "code question", "lock code question"
+    )
 
     private var tts: TextToSpeech? = null
     private var player: MediaPlayer? = null
 
     // समय वाला lock हुआ
     fun markTimed(context: Context) {
-        prefs(context).edit().putBoolean("timed", true).putInt("wrong", 0).apply()
+        clear(context)
+        prefs(context).edit().putBoolean("timed", true).apply()
     }
 
     // सीधा "लॉक करो"
@@ -35,9 +51,37 @@ object NeviaCode {
             return onDone("फ़ोन पहले से खुला है")
         }
         if (!timed(context)) return open(context, onDone)
+        prefs(context).edit().putBoolean("waiting", true).apply()
         if (wrong(context) >= MAX) play(context, "locked_out", "फ़ोन लॉक ही रहेगा")
         else play(context, "ask_code", "बॉस, अनलॉक करने के लिए सीक्रेट कोड बताइए")
         onDone(SILENT)
+    }
+
+    // क्या अभी सिर्फ़ कोड का इंतज़ार है
+    fun waiting(context: Context): Boolean {
+        if (!prefs(context).getBoolean("waiting", false)) return false
+        if (locked(context) && timed(context)) return true
+        // PIN या fingerprint से खुल गया
+        clear(context)
+        return false
+    }
+
+    // क्या ऐप की अपनी आवाज़ अभी बज रही है
+    fun speaking(): Boolean = player?.isPlaying == true
+
+    // लॉक फ़ोन पर यह command चल सकती है या नहीं
+    fun allowed(context: Context, command: String): Boolean =
+        !locked(context) || command.trim().lowercase() in safe
+
+    // किसी ने कोड के बारे में पूछा
+    fun codeQuestion(context: Context, lockCode: Boolean): String {
+        if (!locked(context)) {
+            return SAY + if (lockCode) "बॉस, वह कोड मैं बोलकर नहीं बताती।"
+            else "बॉस, आप किस कोड के बारे में पूछ रहे हैं?"
+        }
+        val turn = prefs(context).getInt("turn", 0)
+        prefs(context).edit().putInt("turn", turn + 1).apply()
+        return SAY + replies[turn % replies.size]
     }
 
     // बोला गया कोड जाँचो
@@ -112,7 +156,12 @@ object NeviaCode {
     }
 
     private fun clear(context: Context) {
-        prefs(context).edit().putBoolean("timed", false).putInt("wrong", 0).apply()
+        prefs(context).edit()
+            .putBoolean("timed", false)
+            .putBoolean("waiting", false)
+            .putInt("wrong", 0)
+            .putInt("turn", 0)
+            .apply()
     }
 
     private fun timed(context: Context) = prefs(context).getBoolean("timed", false)
