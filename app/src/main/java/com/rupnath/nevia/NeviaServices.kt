@@ -158,7 +158,6 @@ class NeviaAccessibilityService : AccessibilityService() {
             walk(root, 0)
 
             val otpScreen = found.any { NeviaMask.isOtp(it.text) }
-            // पहले दबने वाली चीज़ें, फिर text। क्रम screen जैसा ही रहता है
             val chosen = (found.filter { it.useful } + found.filter { !it.useful })
                 .take(MAX_NODES).toHashSet()
             val nodes = found.filter { it in chosen }.mapIndexed { index, raw ->
@@ -205,7 +204,6 @@ class NeviaAccessibilityService : AccessibilityService() {
 
     // ---------- चीज़ ढूँढना ----------
 
-    // क्रम: viewId -> text/description -> anchor (parent और bounds click के समय)
     fun find(
         screen: NeviaSnapshot,
         viewId: String = "",
@@ -319,6 +317,11 @@ class NeviaAccessibilityService : AccessibilityService() {
 
     fun home(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
 
+    // फ़ोन की स्क्रीन लॉक करो (Android 9 या उससे नया)
+    fun lockScreen(): Boolean =
+        android.os.Build.VERSION.SDK_INT >= 28 &&
+            performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+
     fun openApp(name: String): NeviaResult {
         return try {
             val wanted = name.trim()
@@ -360,7 +363,6 @@ class NeviaAccessibilityService : AccessibilityService() {
         main.postDelayed({ work() }, millis)
     }
 
-    // काम के बाद screen बदली या नहीं
     private fun verify(before: Int?, onDone: (NeviaResult) -> Unit) {
         later(1200) {
             val after = snapshot()?.signature
