@@ -38,6 +38,8 @@ class NeviaLive(
 
     fun start(apiKey: String) {
         stop()
+        // अभी चल रहा Live यही है, ताकि phone task का नतीजा इसी में बोला जाए
+        current = this
         val url = "wss://generativelanguage.googleapis.com/ws/" +
             "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$apiKey"
         val request = Request.Builder().url(url).build()
@@ -72,6 +74,12 @@ class NeviaLive(
         socket = null
         old?.close(1000, null)
         audio.stop()
+        if (current === this) current = null
+    }
+
+    // phone task का नतीजा Live की बातचीत में लिखो
+    private fun say(message: String) {
+        main.post { onLiveText("model", message) }
     }
 
     // जो text अभी तक अधूरा है, उसे भेज देते हैं
@@ -470,6 +478,17 @@ class NeviaLive(
             if (ws !== socket) return@post
             stop()
             onError(message)
+        }
+    }
+
+    companion object {
+        // अभी चल रहा Live, NeviaActions के नतीजे भेजने के लिए
+        @Volatile
+        private var current: NeviaLive? = null
+
+        /** NeviaActions से phone task का नतीजा Live में भेजने के लिए */
+        fun announce(message: String) {
+            current?.say(message)
         }
     }
 }
