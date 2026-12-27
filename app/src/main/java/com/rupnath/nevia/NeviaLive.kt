@@ -138,6 +138,13 @@ class NeviaLive(
             "To lock the phone at a later time, call phone_command with 'schedule lock <time>', " +
             "for example 'schedule lock 10:21' or 'schedule lock 30 minute baad'. " +
             "Only lock at that time. Never unlock on your own when a time is given. " +
+            "To lock now, call phone_command with 'phone lock'. " +
+            "When the user asks to unlock, call phone_command with 'phone unlock'. " +
+            "After a timed lock the app asks for a secret code. When the user then says " +
+            "the code, call phone_command with 'secret code <exactly what the user said, " +
+            "in Hindi script>'. Send every attempt, even if it sounds wrong. " +
+            "Never guess, suggest or repeat the code. The app checks it. " +
+            "If a result says the app has already spoken, stay completely silent. " +
             "To play a song on YouTube, call phone_command with 'youtube play <song name>' " +
             "in one single call, do not split it into steps. " +
             "To set a location in Google Maps, call phone_command with 'maps <place name>' " +
@@ -148,6 +155,7 @@ class NeviaLive(
             "or 'most used app this week'. Read out only the result you get back. " +
             "For work that needs tapping, typing or scrolling inside another app, call " +
             "screen_step for one small step, or screen_task for a long job with many steps. " +
+            "Never use screen_step or screen_task to unlock the phone. " +
             "Pass the user's full words. It only starts the work, so never claim it is done. " +
             "To call or message a person by name, use phone_command directly, " +
             "never ask for the number first. " +
@@ -193,6 +201,7 @@ class NeviaLive(
             "'device info' for RAM, model and battery, 'app list' for installed apps count, " +
             "'most used app today', 'most used app this week', " +
             "'phone lock' to lock the phone, 'phone unlock' to unlock it, " +
+            "'secret code <words>' with the words in Hindi script as the user said them, " +
             "'message <contact name or digits>: <text>' for SMS, " +
             "'whatsapp <contact name or digits>: <text>' for WhatsApp, " +
             "'timer <number> second|minute|ghante', " +
@@ -335,23 +344,26 @@ class NeviaLive(
                 "create_website" -> createWebsite(ws, call, args?.optString("request").orEmpty())
                 "screen_step" -> agent(ws, call, args?.optString("goal").orEmpty(), NeviaMode.STEP)
                 "screen_task" -> agent(ws, call, args?.optString("goal").orEmpty(), NeviaMode.AUTO)
-                else -> {
-                    val command = args?.optString("command").orEmpty()
-                    when (command.trim().lowercase()) {
-                        "phone lock" -> respond(ws, call, NeviaUnlock.lock(context).message)
-                        // खुलने में कुछ सेकंड लगते हैं, नतीजा बाद में भेजते हैं
-                        "phone unlock" -> NeviaUnlock.unlock(context) {
-                            if (ws === socket) respond(ws, call, it.message)
-                        }
-                        "notifications" -> respond(ws, call, notifications())
-                        else -> respond(
-                            ws, call,
-                            NeviaActions.run(context, command)
-                                ?: "यह command नहीं पहचानी गई, काम नहीं हुआ"
-                        )
-                    }
-                }
+                else -> phoneCommand(ws, call, args?.optString("command").orEmpty().trim())
             }
+        }
+    }
+
+    private fun phoneCommand(ws: WebSocket, call: JSONObject, command: String) {
+        val lower = command.lowercase()
+        // खुलने में कुछ सेकंड लगते हैं, नतीजा बाद में भेजते हैं
+        val later: (String) -> Unit = { if (ws === socket) respond(ws, call, it) }
+        when {
+            lower == "phone lock" -> respond(ws, call, NeviaCode.lock(context))
+            lower == "phone unlock" -> NeviaCode.unlock(context, later)
+            lower.startsWith("secret code") ->
+                NeviaCode.check(context, command.drop("secret code".length), later)
+            lower == "notifications" -> respond(ws, call, notifications())
+            else -> respond(
+                ws, call,
+                NeviaActions.run(context, command)
+                    ?: "यह command नहीं पहचानी गई, काम नहीं हुआ"
+            )
         }
     }
 
