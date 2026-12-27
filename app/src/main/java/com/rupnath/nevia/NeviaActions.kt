@@ -15,6 +15,7 @@ import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
 import android.view.KeyEvent
+import java.net.URLEncoder
 import java.text.Normalizer
 
 object NeviaActions {
@@ -54,6 +55,15 @@ object NeviaActions {
             val on = has("on", "ऑन", "chalu", "चालू", "jalao", "जलाओ", "jala", "जला")
 
             when {
+                // ---- एक command में पूरा काम: YouTube गाना और Maps ----
+                has("youtube", "यूट्यूब") &&
+                    has("chalao", "चलाओ", "play", "bajao", "बजाओ", "chala", "चला") ->
+                    youtubePlay(context, text)
+
+                has("maps", "मैप", "map", "मैप्स", "navigation", "रास्ता", "raasta", "direction", "डायरेक्शन") &&
+                    has("lagao", "लगाओ", "lagado", "लगादो", "set", "सेट", "kholo", "खोलो", "dikhao", "दिखाओ") ->
+                    mapsNavigate(context, text)
+
                 // ---- फ़ोन की जानकारी और usage ----
                 // "usage access" की Settings खोलना
                 has("usage") &&
@@ -121,7 +131,106 @@ object NeviaActions {
         }
     }
 
-    // ---------- फ़ोन की जानकारी और usage ----------
+    // ---------- एक command में पूरा काम ----------
+
+    // "यूट्यूब पर <गाना> चलाओ": search link खोलो, फिर पहला वीडियो tap करो
+    private fun youtubePlay(context: Context, command: String): String {
+        val query = extractQuery(
+            command,
+            listOf("youtube", "यूट्यूब", "par", "पर", "pe", "पे", "chalao", "चलाओ", "play",
+                "bajao", "बजाओ", "chala", "चला", "nevia", "नेविया", "ek", "एक", "ka", "का",
+                "ki", "की", "ko", "को", "wala", "वाला", "wali", "वाली", "gaana", "gana", "गाना")
+        )
+        if (query.isEmpty()) return "कौन सा गाना चलाऊँ, Boss?"
+        val url = "https://www.youtube.com/results?search_query=" + enc(query)
+        return runTask(context, url, "YouTube", "वीडियो खोल रही हूँ, Boss") { service, done ->
+            service.pause(2500) {
+                val screen = service.snapshot()
+                val first = screen?.nodes
+                    ?.filter { it.role == "button" && it.label.length > 3 }
+                    ?.firstOrNull()
+                if (first == null) {
+                    done("YouTube खुल गया है, पर पहला वीडियो नहीं दिखा, Boss")
+                    return@pause
+                }
+                service.click(first) { result ->
+                    done(
+                        if (result.ok) "$query चलाने की कोशिश की, Boss"
+                        else "YouTube खुल गया, पर वीडियो tap नहीं हो पाया, Boss"
+                    )
+                }
+            }
+        }
+    }
+
+    // "अजमेर की लोकेशन लगाओ": Google Maps में navigation शुरू करो
+    private fun mapsNavigate(context: Context, command: String): String {
+        val place = extractQuery(
+            command,
+            listOf("maps", "मैप", "map", "मैप्स", "google", "गूगल", "navigation", "रास्ता",
+                "raasta", "direction", "डायरेक्शन", "lagao", "लगाओ", "lagado", "लगादो", "set",
+                "सेट", "kholo", "खोलो", "dikhao", "दिखाओ", "ki", "की", "ka", "का", "ko", "को",
+                "location", "लोकेशन", "nevia", "नेविया", "mujhe", "मुझे", "pe", "पे", "par", "पर",
+                "se", "से", "wahan", "वहाँ", "wahaan", "vahan")
+        )
+        if (place.isEmpty()) return "कहाँ की लोकेशन लगाऊँ, Boss?"
+        val uri = Uri.parse("google.navigation:q=" + enc(place))
+        val intent = Intent(Intent.ACTION_VIEW, uri)
+            .setPackage("com.google.android.apps.maps")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            // Maps खुलने के बाद "Start" बटन Accessibility से दबाओ
+            val service = NeviaAccessibilityService.active
+            if (service != null) {
+                service.pause(3000) {
+                    val screen = service.snapshot()
+                    val start = screen?.nodes?.firstOrNull {
+                        it.label.equals("Start", true) || it.label.contains("Start", true) ||
+                            it.label.contains("शुरू", true)
+                    }
+                    if (start != null) service.click(start) { }
+                }
+            }
+            "$place की लोकेशन लगा दी, Boss। Maps में Start दबाने की कोशिश की है"
+        } catch (e: ActivityNotFoundException) {
+            "Google Maps नहीं खुला, Boss"
+        }
+    }
+
+    // Accessibility चालू हो तो सीधे काम करो, वरना सिर्फ़ link खोलो
+    private fun runTask(
+        context: Context,
+        url: String,
+        appName: String,
+        okMessage: String,
+        steps: (NeviaAccessibilityService, (String) -> Unit) -> Unit
+    ): String {
+        val service = NeviaAccessibilityService.active
+            ?: run {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                return "$appName खोल दिया। Accessibility चालू करें तो पहला वीडियो अपने-आप चलेगा, Boss"
+            }
+        val open = service.openUrl(url)
+        if (!open.ok) return open.message
+        steps(service) { message -> NeviaLive.announce(message) }
+        return okMessage
+    }
+
+    private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
+
+    // command में से असली नाम या गाना निकालना: बाकी filler शब्द हटा दो
+    private fun extractQuery(command: String, fillers: List<String>): String {
+        val drop = fillers.map { clean(it) }.toSet()
+        return splitWords(clean(command))
+            .filter { it !in drop }
+            .joinToString(" ")
+            .trim()
+    }
+
+    // ---------- नए commands के बाद के हिस्से ----------
 
     private fun deviceInfo(context: Context): String {
         return NeviaDeviceInfo.summary(context)
