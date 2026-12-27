@@ -134,11 +134,10 @@ object NeviaActions {
         }
     }
 
-    // ---------- YouTube: search खोलो, सही गाना चुनो, फिर जाँचो ----------
+    // ---------- YouTube: search खोलो, नतीजों में गाना चुनो, फिर जाँचो ----------
 
     private fun youtubePlay(context: Context, command: String): String {
         var query = extractQuery(command, youtubeFillers)
-        // गाना नाम में न हो तो एक आम search
         if (query.isEmpty()) query = "hindi film song"
 
         val url = "https://www.youtube.com/results?search_query=" + enc(query)
@@ -152,12 +151,13 @@ object NeviaActions {
         val open = service.openUrl(url)
         if (!open.ok) return "YouTube नहीं खुला, Boss"
 
-        val words = query.split(" ").filter { it.length >= 3 }.ifEmpty { listOf(query) }
-        service.pause(3000) { pickVideo(service, query, words, 1) }
-        return "YouTube में $query खोल रही हूँ, Boss। पक्का होते ही बताऊँगी"
+        val words = query.split(" ").filter { it.length >= 2 }.ifEmpty { listOf(query) }
+        // कोई पहले से तय इंतज़ार नहीं; हर कोशिश में screen अभी जैसी है वैसे पढ़ते हैं
+        pickVideo(service, query, words, 1)
+        return "YouTube में $query खोल रही हूँ, Boss"
     }
 
-    // नतीजों में गाने का card ढूँढो; न मिले तो 3 बार तक कोशिश
+    // नतीजों की screen पढ़ो; गाने का card मिले तो तुरंत tap करो, नहीं तो थोड़ी देर बाद फिर पढ़ो
     private fun pickVideo(
         service: NeviaAccessibilityService,
         query: String,
@@ -167,39 +167,44 @@ object NeviaActions {
         val screen = service.snapshot()
         val card = screen?.nodes?.firstOrNull { isVideoCard(it, words) }
         if (card == null) {
-            if (attempt < 3) {
-                service.pause(2000) { pickVideo(service, query, words, attempt + 1) }
+            if (attempt < 6) {
+                service.pause(700) { pickVideo(service, query, words, attempt + 1) }
             } else {
                 NeviaLive.announce(
-                    "YouTube में नतीजे खुले हैं, Boss, पर $query का सही card साफ़ नहीं मिला। आप गाना चुन लीजिए"
+                    "YouTube में $query के नतीजे खुले हैं, Boss, पर सही गाना साफ़ नहीं दिखा। आप चुन लीजिए"
                 )
             }
             return
         }
         service.click(card) { _ ->
-            service.pause(3000) {
+            service.pause(1500) {
                 val after = service.snapshot()
                 val playing = after?.nodes?.any { isPlayerControl(it) } == true
                 NeviaLive.announce(
                     if (playing) "$query चल रहा है, Boss"
-                    else "गाना खोला है, पर चल रहा है या नहीं पक्का नहीं हुआ। एक बार देख लीजिए, Boss"
+                    else "गाना खोला है, पर चलने की पक्की जाँच नहीं हो पाई, Boss। एक बार देख लीजिए"
                 )
             }
         }
     }
 
     private val blockedCardWords = setOf(
-        "shorts", "sponsored", "ad", "ads", "menu", "back", "search", "subscribe",
-        "playlist", "filter", "more", "home", "library", "notifications", "channel"
+        "sponsored", "install", "ad", "ads", "shorts", "menu", "back", "search", "history",
+        "subscribe", "playlist", "filter", "chapters", "home", "library", "notifications"
     )
 
+    // card के text में गाने के सारे शब्द हों, कोई blocked शब्द न हो, और views/ago जैसा कुछ हो
     private fun isVideoCard(node: NeviaNode, words: List<String>): Boolean {
         if (node.role == "input" || node.role == "list") return false
         val label = node.label.lowercase()
         if (label.length < 8) return false
-        val tokens = label.split(Regex("[^\\p{L}\\p{N}]+")).toSet()
+        val tokens = label.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
         if (blockedCardWords.any { it in tokens }) return false
-        return words.any { label.contains(it) }
+        if (!words.all { w -> label.contains(w) }) return false
+        val looksLikeVideo = label.contains(" ago") || label.contains("views") ||
+            label.contains("view") || label.contains("m ") || label.contains("k ") ||
+            label.contains(" | ") || label.contains("million") || label.contains("hindi")
+        return looksLikeVideo || label.length > 25
     }
 
     // player खुला है, इसकी पहचान: pause, full screen या miniplayer वाले controls
@@ -235,7 +240,6 @@ object NeviaActions {
             Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(place)))
                 .setPackage(MAPS_PACKAGE)
         } else {
-            // Maps नहीं है तो browser में Google Maps search
             Intent(
                 Intent.ACTION_VIEW,
                 Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode(place))
@@ -255,7 +259,6 @@ object NeviaActions {
         }
     }
 
-    // Maps में Start दिखे तो दबाओ और नतीजा सच-सच बताओ
     private fun tapMapsStart(service: NeviaAccessibilityService, place: String) {
         val screen = service.snapshot()
         val start = screen?.nodes?.firstOrNull {
@@ -306,7 +309,6 @@ object NeviaActions {
 
     private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
 
-    // command में से असली नाम या गाना निकालना: बाकी filler शब्द हटा दो
     private fun extractQuery(command: String, fillers: List<String>): String {
         val drop = fillers.map { clean(it) }.toSet()
         return splitWords(clean(command))
@@ -365,7 +367,6 @@ object NeviaActions {
     private fun message(context: Context, command: String): String? {
         val tokens = command.trim().split(Regex("\\s+"))
 
-        // message का असली text कहाँ से शुरू होता है
         var cut = -1
         var triggered = false
         for ((i, token) in tokens.withIndex()) {
@@ -438,7 +439,6 @@ object NeviaActions {
 
     private fun openWhatsApp(context: Context, number: String, name: String, body: String): String {
         var digits = number.filter { it.isDigit() }
-        // country code न हो तो India का 91
         if (!number.trim().startsWith("+")) {
             digits = digits.trimStart('0')
             if (digits.length == 10) digits = "91$digits"
@@ -484,7 +484,6 @@ object NeviaActions {
         val number = StringBuilder()
         var times = 1
         words.forEachIndexed { i, word ->
-            // "लगा दो" वाला "दो" number नहीं है
             val isDo = (word == "do" || word == clean("दो")) &&
                 i > 0 && (words[i - 1] in callVerbs || words[i - 1] in sendVerbs)
             val digits = word.mapNotNull {
@@ -565,7 +564,6 @@ object NeviaActions {
         }
         if (part.isNotEmpty()) return part
 
-        // आवाज़ से मिलता-जुलता नाम (हिंदी और English दोनों)
         val keys = wanted.map { soundKey(it) }
         return contacts.filter { c ->
             val names = nameWords(c.first).map { soundKey(it) }
@@ -609,7 +607,6 @@ object NeviaActions {
                 consonant != null -> {
                     out.append(consonant)
                     val next = word.getOrNull(i + 1)
-                    // मात्रा या हलंत न हो तो "a" जुड़ता है
                     if (next == null || next !in "ािीुूृेैोौॉ्") out.append('a')
                 }
                 c in vowels -> out.append(vowels[c])
@@ -736,7 +733,6 @@ object NeviaActions {
 
         val start = manager.getLaunchIntentForPackage(app.first.activityInfo.packageName)
             ?: return null
-        // किसी दूसरी app को खोलने पर बबल दिखाते हैं, ताकि आप उससे माइक/पीछे/रोको चला सकें
         if (app.first.activityInfo.packageName != context.packageName) {
             NeviaOverlayService.start(context)
         }
