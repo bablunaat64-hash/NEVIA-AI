@@ -5,16 +5,30 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.MediaPlayer
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 
-// तय समय पर फ़ोन लॉक या अनलॉक करना (AlarmManager से, NEVIA बंद हो तब भी)
+// तय समय पर फ़ोन लॉक करना और लॉक के बाद बोलना
 object NeviaScheduler {
 
     private const val ACTION_LOCK = "com.rupnath.nevia.SCHEDULE_LOCK"
-    private const val ACTION_UNLOCK = "com.rupnath.nevia.SCHEDULE_UNLOCK"
     private const val EXTRA_KIND = "kind"
 
-    // समय वाला lock तय करो; unlock बाद में पूछा जाएगा
+    // लॉक होने के बाद NEVIA का वाक्य
+    const val AFTER_LOCK_LINE =
+        "बॉस, आपके आदेश से फ़ोन लॉक कर दिया गया है। अनलॉक करने के लिए सीक्रेट कोड बताइए।"
+
+    private const val FAIL_LINE =
+        "बॉस, समय पर फ़ोन लॉक नहीं हो पाया। Accessibility चालू कीजिए।"
+
+    private var tts: TextToSpeech? = null
+    private var player: MediaPlayer? = null
+
     fun scheduleLock(context: Context, atMillis: Long, label: String): String {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, ScheduleReceiver::class.java)
@@ -24,27 +38,51 @@ object NeviaScheduler {
             context, 4101, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val time = NeviaClock.clockLabel(atMillis)
         if (Build.VERSION.SDK_INT >= 31 && !alarm.canScheduleExactAlarms()) {
-            alarm.set(AlarmManager.RTC_WAKEUP, atMillis, pending)
-        } else {
-            alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
+            return "$time के आसपास $label, Boss। Alarms and reminders की अनुमति बंद है, " +
+                "इसलिए समय आगे पीछे हो सकता है"
         }
-        return "ठीक ${NeviaClock.clockLabel(atMillis)} पर $label, Boss। समय तय कर दिया है"
+        alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
+        return "ठीक $time पर $label, Boss। समय तय कर दिया है"
     }
 
-    // लॉक होने के बाद NEVIA को बोलने के लिए वाक्य
-    const val AFTER_LOCK_LINE =
-        "बॉस, आपके आदेश से फ़ोन लॉक कर दिया गया है। अनलॉक करने के लिए सीक्रेट कोड बताइए।"
+    // res/raw में audio हो तो वही चलेगा, वरना फ़ोन की आवाज़ बोलेगी
+    private fun speak(context: Context, line: String, audioName: String) {
+        val app = context.applicationContext
+        val id = app.resources.getIdentifier(audioName, "raw", app.packageName)
+        if (id != 0) {
+            player?.release()
+            player = MediaPlayer.create(app, id)
+            player?.start()
+            return
+        }
+        tts?.shutdown()
+        tts = TextToSpeech(app) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale("hi", "IN")
+                tts?.speak(line, TextToSpeech.QUEUE_FLUSH, null, "nevia_lock")
+            }
+        }
+    }
 
-    // ज़रूरी: लॉक के बाद NEVIA को बोलने के लिए Live का text भेजो
     class ScheduleReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != ACTION_LOCK) return
-            // फ़ोन को lock करने का काम, यह नेविया की Accessibility से होता है
-            val service = NeviaAccessibilityService.active
-            val locked = service?.lockScreen() == true
-            if (locked) NeviaLive.announce(AFTER_LOCK_LINE)
-            else NeviaLive.announce("समय पर फ़ोन लॉक नहीं हो पाया, Boss। Accessibility चालू कीजिए।")
+            val app = context.applicationContext
+
+            // बोलने तक फ़ोन का processor जागा रहे
+            val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+            power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nevia:lockvoice")
+                .acquire(15_000L)
+
+            val locked = NeviaAccessibilityService.active?.lockScreen() == true
+            val line = if (locked) AFTER_LOCK_LINE else FAIL_LINE
+            NeviaLive.announce(line)
+            Handler(Looper.getMainLooper()).postDelayed({
+                speak(app, line, if (locked) "lock_line" else "lock_failed")
+            }, 1200)
         }
     }
 }
