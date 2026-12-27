@@ -54,6 +54,28 @@ object NeviaActions {
             val on = has("on", "ऑन", "chalu", "चालू", "jalao", "जलाओ", "jala", "जला")
 
             when {
+                // ---- नए commands: फ़ोन की जानकारी और usage ----
+                // "usage access" की Settings खोलना
+                has("usage") && has("access", "permission", "परमिशन", "इजाज़त", "kholo", "खोलो", "settings") ->
+                    openUsageSettings(context)
+
+                // "सबसे ज़्यादा कौन सा ऐप" (इस हफ़्ते का या आज का)
+                has("sabse", "सबसे", "most", "zyada", "ज़्यादा", "jyada", "ज्यादा") &&
+                    has("app", "ऐप", "apps", "ऐप्स", "इस्तेमाल", "use", "istemal") ->
+                    mostUsedApp(context, has("hafte", "हफ़्ते", "हफ्ते", "week", "हफ़्ता", "hafta"))
+
+                // "कितने ऐप" / "कौन कौन से ऐप" वाले सवाल, "open" से पहले
+                has("app", "ऐप", "apps", "ऐप्स") &&
+                    has("kitne", "कितने", "kaun", "कौन", "list", "सूची", "installed", "इंस्टॉल") &&
+                    !has("open", "ओपन", "kholo", "खोलो", "khol", "खोल") ->
+                    appsInfo(context)
+
+                // फ़ोन की जानकारी: मॉडल, RAM, battery %
+                has("ram", "रैम", "model", "मॉडल", "phone", "फोन", "फ़ोन", "device", "डिवाइस") &&
+                    has("kitni", "कितनी", "kaun", "कौन", "konsa", "कौनसा", "कौन सा", "info", "जानकारी", "batao", "बताओ", "kya", "क्या") &&
+                    !has("call", "कॉल", "message", "मैसेज", "open", "ओपन") ->
+                    deviceInfo(context)
+
                 has("torch", "टॉर्च", "flashlight", "फ्लैशलाइट") && (on || off) ->
                     torch(context, !off)
 
@@ -95,6 +117,32 @@ object NeviaActions {
         } catch (e: Exception) {
             "ये काम मैं नहीं कर पाई, Boss।"
         }
+    }
+
+    // ---------- नए commands ----------
+
+    private fun deviceInfo(context: Context): String {
+        return NeviaDeviceInfo.summary(context)
+    }
+
+    private fun appsInfo(context: Context): String {
+        val list = NeviaDeviceInfo.apps(context)
+        if (list.isEmpty()) return "कोई installed ऐप नहीं मिला, Boss। Permission जाँचिए"
+        val names = list.take(10).joinToString(", ")
+        return "आपके फ़ोन में ${list.size} ऐप्स installed हैं, Boss। कुछ नाम: $names"
+    }
+
+    private fun mostUsedApp(context: Context, week: Boolean): String {
+        if (!NeviaUsage.hasAccess(context)) {
+            context.startActivity(NeviaUsage.settingsIntent())
+            return "Usage access चालू नहीं है। Settings खोल दी है, NEVIA AI को चालू कीजिए, Boss"
+        }
+        return if (week) NeviaUsage.weekTop(context) else NeviaUsage.todayTop(context)
+    }
+
+    private fun openUsageSettings(context: Context): String {
+        context.startActivity(NeviaUsage.settingsIntent())
+        return "Usage access की Settings खोल रही हूँ, Boss"
     }
 
     private fun clean(value: String) =
