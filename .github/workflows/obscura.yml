@@ -1,0 +1,55 @@
+name: Obscura Android Test
+
+# सिर्फ़ हाथ से चलेगा, ऐप के build पर असर नहीं
+on:
+  workflow_dispatch:
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      OBSCURA_COMMIT: 508d54ebe01904df040f5952761a2c1b672dff4a
+      V8_FROM_SOURCE: "1"
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Get Obscura source
+        run: |
+          git init obscura
+          cd obscura
+          git fetch --depth 1 https://github.com/h4ckf0r0day/obscura $OBSCURA_COMMIT
+          git checkout FETCH_HEAD
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake clang libclang-dev llvm-dev ninja-build
+          rustup target add aarch64-linux-android
+
+      - name: Build for Android arm64
+        working-directory: obscura
+        run: |
+          set -o pipefail
+          BIN=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$BIN/aarch64-linux-android26-clang
+          export CC_aarch64_linux_android=$BIN/aarch64-linux-android26-clang
+          export CXX_aarch64_linux_android=$BIN/aarch64-linux-android26-clang++
+          export AR_aarch64_linux_android=$BIN/llvm-ar
+          cargo build --release --target aarch64-linux-android -p obscura-cli --bin obscura --no-default-features 2>&1 | tee ../build.log
+
+      - name: Upload engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: obscura-android
+          path: obscura/target/aarch64-linux-android/release/obscura
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: obscura-log
+          path: build.log
