@@ -52,6 +52,14 @@ object NeviaActions {
             return null
         }
 
+        // ---- समय पर lock: "schedule lock 10:21" या "schedule lock 30 minute baad" ----
+        if (has("schedule", "शेड्यूल") && has("lock", "लॉक")) {
+            return scheduleLock(context, command)
+        }
+
+        // ---- अभी का समय, तारीख, वार, महीना, साल ----
+        clockAnswer(text)?.let { return it }
+
         return try {
             val off = has("off", "band", "बंद", "ऑफ", "bujhao", "बुझाओ", "bujha", "बुझा")
             val on = has("on", "ऑन", "chalu", "चालू", "jalao", "जलाओ", "jala", "जला")
@@ -68,23 +76,19 @@ object NeviaActions {
                     mapsNavigate(context, text)
 
                 // ---- फ़ोन की जानकारी और usage ----
-                // "usage access" की Settings खोलना
                 has("usage") &&
                     has("access", "permission", "परमिशन", "इजाज़त", "kholo", "खोलो", "settings") ->
                     openUsageSettings(context)
 
-                // "सबसे ज़्यादा कौन सा ऐप": बिना "आज" के पिछले 7 दिन, "आज" हो तो आज का
                 has("sabse", "सबसे", "most", "zyada", "ज़्यादा", "jyada", "ज्यादा") &&
                     has("app", "ऐप", "apps", "ऐप्स", "इस्तेमाल", "use", "istemal") ->
                     mostUsedApp(context, week = !has("aaj", "आज", "today", "aj"))
 
-                // "कितने ऐप" / "कौन कौन से ऐप" वाले सवाल, "open" से पहले
                 has("app", "ऐप", "apps", "ऐप्स") &&
                     has("kitne", "कितने", "kaun", "कौन", "list", "सूची", "installed", "इंस्टॉल") &&
                     !has("open", "ओपन", "kholo", "खोलो", "khol", "खोल") ->
                     appsInfo(context)
 
-                // फ़ोन की जानकारी: मॉडल, RAM, battery %
                 has("ram", "रैम", "model", "मॉडल", "phone", "फोन", "फ़ोन", "device", "डिवाइस") &&
                     has("kitni", "कितनी", "kaun", "कौन", "konsa", "कौनसा", "कौन सा", "info",
                         "जानकारी", "batao", "बताओ", "kya", "क्या") &&
@@ -134,6 +138,53 @@ object NeviaActions {
         }
     }
 
+    // ---------- समय पर lock ----------
+
+    private val unlockWords = wordSet("unlock अनलॉक kholo खोलो")
+
+    private fun scheduleLock(context: Context, command: String): String {
+        val lower = command.lowercase()
+        if (splitWords(clean(command)).any { it in unlockWords }) {
+            return "समय वाला unlock अगले कदम में जुड़ेगा, Boss। अभी सिर्फ़ lock तय होता है"
+        }
+        val millis = if (lower.contains("बाद") || lower.contains("baad")) {
+            NeviaClock.millisFromNow(lower)?.let { System.currentTimeMillis() + it }
+        } else {
+            NeviaClock.nextClockTime(
+                lower.replace("बजकर", ":").replace("बजे", ":00").replace("मिनट", "")
+            )
+        } ?: return "समय समझ नहीं आया, Boss। जैसे: 10:21 पर लॉक करो, या 30 मिनट बाद लॉक करो"
+        return NeviaScheduler.scheduleLock(context, millis, "फ़ोन लॉक होगा")
+    }
+
+    // ---------- समय, तारीख, वार, महीना, साल ----------
+
+    private fun clockAnswer(text: String): String? {
+        val w = splitWords(text)
+        fun hit(vararg list: String) = list.any { clean(it) in w }
+        // alarm और timer के "बजे" को समय का सवाल न समझो
+        if (hit("alarm", "अलार्म", "timer", "टाइमर")) return null
+
+        val time = hit("samay", "समय", "time", "baje", "बजे", "baja", "बजा", "ghadi", "घड़ी")
+        val date = hit("tarikh", "तारीख", "date")
+        val weekday = hit("var", "वार", "weekday", "din", "दिन")
+        val month = hit("mahina", "महीना", "month")
+        val year = hit("saal", "साल", "year", "varsh", "वर्ष")
+
+        val asks = listOf(time, date, weekday, month, year).count { it }
+        if (asks == 0) return null
+        if (asks >= 2 || hit("sab", "सब", "full", "poori", "पूरी", "pura", "पूरा")) {
+            return NeviaClock.fullText()
+        }
+        return when {
+            time -> NeviaClock.timeText()
+            date -> NeviaClock.dateText()
+            weekday -> NeviaClock.weekdayText()
+            month -> NeviaClock.monthText()
+            else -> NeviaClock.yearText()
+        }
+    }
+
     // ---------- YouTube: search खोलो, नतीजों में गाना चुनो, फिर जाँचो ----------
 
     private fun youtubePlay(context: Context, command: String): String {
@@ -152,12 +203,10 @@ object NeviaActions {
         if (!open.ok) return "YouTube नहीं खुला, Boss"
 
         val words = query.split(" ").filter { it.length >= 2 }.ifEmpty { listOf(query) }
-        // कोई पहले से तय इंतज़ार नहीं; हर कोशिश में screen अभी जैसी है वैसे पढ़ते हैं
         pickVideo(service, query, words, 1)
         return "YouTube में $query खोल रही हूँ, Boss"
     }
 
-    // नतीजों की screen पढ़ो; गाने का card मिले तो तुरंत tap करो, नहीं तो थोड़ी देर बाद फिर पढ़ो
     private fun pickVideo(
         service: NeviaAccessibilityService,
         query: String,
@@ -193,7 +242,6 @@ object NeviaActions {
         "subscribe", "playlist", "filter", "chapters", "home", "library", "notifications"
     )
 
-    // card के text में गाने के सारे शब्द हों, कोई blocked शब्द न हो, और views/ago जैसा कुछ हो
     private fun isVideoCard(node: NeviaNode, words: List<String>): Boolean {
         if (node.role == "input" || node.role == "list") return false
         val label = node.label.lowercase()
@@ -207,7 +255,6 @@ object NeviaActions {
         return looksLikeVideo || label.length > 25
     }
 
-    // player खुला है, इसकी पहचान: pause, full screen या miniplayer वाले controls
     private fun isPlayerControl(node: NeviaNode): Boolean {
         val label = node.label.lowercase()
         return label.contains("pause") || label.contains("full screen") ||
