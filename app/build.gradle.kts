@@ -62,6 +62,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-view:1.4.1")
 
+    // Google की अनुमति (Connected Services)
+    implementation("com.google.android.gms:play-services-auth:21.6.0")
+
     // आवाज़ पहचान (build के समय download होती है)
     implementation(files("libs/sherpa-onnx-1.12.15.aar"))
 }
