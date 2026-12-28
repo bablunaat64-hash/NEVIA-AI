@@ -416,7 +416,7 @@ fun HomeScreen(onKey: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
         }
-        if (!typing) NeviaNavBar(onMic = { tapMic() }, liveOn = liveOn, current = "Home", onSoon = open)
+        if (!typing) NeviaNavBar(onMic = { tapMic() }, liveOn = liveOn, current = "Home", controls = liveOn, onSoon = open)
     }
 
     SettingsMenu(
