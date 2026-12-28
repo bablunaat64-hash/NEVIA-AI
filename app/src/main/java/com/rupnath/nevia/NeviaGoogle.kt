@@ -40,13 +40,13 @@ enum class NeviaService(
     GMAIL("Gmail", "Email management", "com.google.android.gm", "gmail.modify", true),
     DRIVE("Google Drive", "Cloud file management", "com.google.android.apps.docs", "drive", true),
     CALENDAR("Google Calendar", "Meetings and events", "com.google.android.calendar", "calendar.events", true),
-    MEET("Google Meet", "Video meetings", "com.google.android.apps.tachyon", "calendar.events", false),
+    MEET("Google Meet", "Video meetings", "com.google.android.apps.tachyon", "calendar.events", true),
     TASKS("Google Tasks", "Task management", "com.google.android.apps.tasks", "tasks", true),
     DOCS("Google Docs", "Documents", "com.google.android.apps.docs.editors.docs", "documents", true),
     SHEETS("Google Sheets", "Spreadsheets", "com.google.android.apps.docs.editors.sheets", "spreadsheets", true),
     SLIDES("Google Slides", "Presentations", "com.google.android.apps.docs.editors.slides", "presentations", true),
-    FORMS("Google Forms", "Forms and responses", "com.google.android.apps.docs.editors.forms", "forms.body", false),
-    BLOGGER("Blogger", "Blog posts", "com.google.android.apps.blogger", "blogger", false)
+    FORMS("Google Forms", "Forms and responses", "com.google.android.apps.docs.editors.forms", "forms.body", true),
+    BLOGGER("Blogger", "Blog posts", "com.google.android.apps.blogger", "blogger", true)
 }
 
 object NeviaGoogle {
@@ -226,10 +226,16 @@ object NeviaGoogle {
         }
     }
 
-    // ---- AI का "google" tool: Gmail, Drive, Tasks सब यहीं ----
+    // ---- AI का "google" tool: सारी services का रास्ता यहीं ----
 
     // पूछकर करने वाला काम रुका रहता है: (कौन सा, id). "confirm yes" पर ही चलता है
     private var pending: Pair<String, String>? = null
+
+    private fun cancelExtra() {
+        NeviaMeet.cancel()
+        NeviaForms.cancel()
+        NeviaBlogger.cancel()
+    }
 
     // command जैसे "gmail recent", "drive search x", "tasks add x", "confirm yes"
     fun google(context: Context, command: String, onResult: (String) -> Unit) {
@@ -238,12 +244,25 @@ object NeviaGoogle {
         val lower = text.lowercase()
         Thread {
             val answer = try {
+                if (!lower.startsWith("confirm ")) cancelExtra()
+                if (lower.startsWith("meet ") || lower.startsWith("forms ") ||
+                    lower.startsWith("blogger ")
+                ) pending = null
                 when {
-                    lower == "confirm yes" -> confirm(app)
+                    lower == "confirm yes" -> when {
+                        NeviaMeet.waiting -> NeviaMeet.confirm(app)
+                        NeviaForms.waiting -> NeviaForms.confirm(app)
+                        NeviaBlogger.waiting -> NeviaBlogger.confirm(app)
+                        else -> confirm(app)
+                    }
                     lower == "confirm no" -> {
                         pending = null
+                        cancelExtra()
                         "ठीक है, कुछ नहीं किया"
                     }
+                    lower.startsWith("meet ") -> NeviaMeet.prepare(app, text.substring(5).trim())
+                    lower.startsWith("forms ") -> NeviaForms.run(app, text.substring(6).trim())
+                    lower.startsWith("blogger ") -> NeviaBlogger.run(app, text.substring(8).trim())
                     lower.startsWith("gmail ") -> gmailCommand(app, text.substring(6).trim())
                     lower.startsWith("drive ") -> driveCommand(app, text.substring(6).trim())
                     lower.startsWith("tasks ") -> tasksCommand(app, text.substring(6).trim())
@@ -254,11 +273,14 @@ object NeviaGoogle {
                     else -> "यह command नहीं पहचानी गई। Commands: gmail recent, gmail search <शब्द>, " +
                         "gmail draft <email> | <विषय> | <लिखाई>, gmail trash <id>, drive recent, " +
                         "drive search <शब्द>, drive trash <id>, tasks recent, tasks add <title>, " +
-                        "tasks done <id>, docs recent, docs search <शब्द>, docs read <id>, " +
-                        "docs create <नाम> | <लिखाई>, docs append <id> | <लिखाई>, sheets recent, sheets search <शब्द>, " +
-                        "sheets read <id>, sheets create <नाम>, sheets append <id> | <a, b, c>, slides recent, " +
-                        "slides search <शब्द>, slides read <id>, slides create <नाम>, " +
-                        "slides addslide <id> | <शीर्षक>, calendar add <शीर्षक> | <YYYY-MM-DD HH:mm> | <मिनट>, " +
+                        "tasks done <id>, docs recent, docs search <शब्द>, docs read <नाम>, " +
+                        "docs create <नाम> | <लिखाई>, docs append <नाम> | <लिखाई>, sheets recent, sheets search <शब्द>, " +
+                        "sheets read <नाम>, sheets create <नाम>, sheets append <नाम> | <a, b, c>, slides recent, " +
+                        "slides search <शब्द>, slides read <नाम>, slides create <नाम>, " +
+                        "slides addslide <नाम> | <शीर्षक>, calendar add <शीर्षक> | <YYYY-MM-DD HH:mm> | <मिनट>, " +
+                        "meet create <शीर्षक> | <YYYY-MM-DD HH:mm> | <मिनट>, forms recent, " +
+                        "forms search <नाम>, forms responses <id>, forms create <नाम> | <सवाल; सवाल>, " +
+                        "blogger recent, blogger draft <शीर्षक> | <लिखाई>, blogger publish <id>, " +
                         "confirm yes, confirm no"
                 }
             } catch (e: IOException) {
@@ -517,6 +539,25 @@ object NeviaGoogle {
         return lines.toString()
     }
 
+    // नाम या id से file ढूँढता है: (id, नाम)। एक पक्की file न मिले तो null
+    private fun findFile(token: String, key: String, filter: String): Pair<String, String>? {
+        if (key.length >= 25 && key.none { it.isWhitespace() }) return key to key
+        val name = key.replace("'", "").replace("\\", "").trim()
+        if (name.isEmpty()) return null
+        val q = URLEncoder.encode("${filter}name contains '$name' and trashed=false", "UTF-8")
+        val body = api(
+            "https://www.googleapis.com/drive/v3/files?pageSize=10&q=$q", token, "GET", null
+        )
+        val array = JSONObject(body).optJSONArray("files") ?: return null
+        val files = (0 until array.length()).map { array.getJSONObject(it) }
+        val exact = files.filter { it.optString("name").equals(name, ignoreCase = true) }
+        val file = exact.singleOrNull() ?: files.singleOrNull() ?: return null
+        return file.optString("id") to file.optString("name")
+    }
+
+    private fun notFound(key: String) =
+        "\"$key\" नाम की एक पक्की file नहीं मिली। पूरा नाम बताइए"
+
     private fun listTasks(token: String): String {
         val body = api(
             "https://tasks.googleapis.com/tasks/v1/lists/@default/tasks?showCompleted=false&maxResults=10",
@@ -566,7 +607,11 @@ object NeviaGoogle {
                 lower == "recent" -> listDrive(token, docFilter)
                 lower.startsWith("search ") ->
                     listDrive(token, "name contains '" + cmd.substring(7).replace("'", "") + "' and " + docFilter)
-                lower.startsWith("read ") -> readDoc(token, cmd.substring(5).trim())
+                lower.startsWith("read ") -> {
+                    val key = cmd.substring(5).trim()
+                    val file = findFile(token, key, docFilter)
+                    if (file == null) notFound(key) else readDoc(token, file.first)
+                }
                 lower.startsWith("create ") -> {
                     val parts = cmd.substring(7).split("|", limit = 2).map { it.trim() }
                     if (parts.size < 2) {
@@ -579,10 +624,15 @@ object NeviaGoogle {
                 lower.startsWith("append ") -> {
                     val parts = cmd.substring(7).split("|", limit = 2).map { it.trim() }
                     if (parts.size < 2) {
-                        "Doc का id और लिखाई, दोनों चाहिए"
+                        "Doc का नाम और लिखाई, दोनों चाहिए"
                     } else {
-                        pending = "docs-append" to (parts[0] + "|" + parts[1])
-                        "इस Doc के आख़िर में यह लिखूँ? हाँ या ना बोलिए"
+                        val file = findFile(token, parts[0], docFilter)
+                        if (file == null) {
+                            notFound(parts[0])
+                        } else {
+                            pending = "docs-append" to (file.first + "|" + parts[1])
+                            "Doc \"${file.second}\" के आख़िर में यह लिखूँ? हाँ या ना बोलिए"
+                        }
                     }
                 }
                 else -> "यह command नहीं पहचानी गई"
@@ -626,7 +676,11 @@ object NeviaGoogle {
                 lower == "recent" -> listDrive(token, sheetFilter)
                 lower.startsWith("search ") ->
                     listDrive(token, "name contains '" + cmd.substring(7).replace("'", "") + "' and " + sheetFilter)
-                lower.startsWith("read ") -> readSheet(token, cmd.substring(5).trim())
+                lower.startsWith("read ") -> {
+                    val key = cmd.substring(5).trim()
+                    val file = findFile(token, key, sheetFilter)
+                    if (file == null) notFound(key) else readSheet(token, file.first)
+                }
                 lower.startsWith("create ") -> {
                     val title = cmd.substring(7).trim()
                     pending = "sheets-create" to title
@@ -635,10 +689,15 @@ object NeviaGoogle {
                 lower.startsWith("append ") -> {
                     val parts = cmd.substring(7).split("|", limit = 2).map { it.trim() }
                     if (parts.size < 2) {
-                        "Sheet का id और नई लाइन की चीज़ें, दोनों चाहिए"
+                        "Sheet का नाम और नई लाइन की चीज़ें, दोनों चाहिए"
                     } else {
-                        pending = "sheets-append" to (parts[0] + "|" + parts[1])
-                        "इस Sheet में नई लाइन जोड़ूँ? हाँ या ना बोलिए"
+                        val file = findFile(token, parts[0], sheetFilter)
+                        if (file == null) {
+                            notFound(parts[0])
+                        } else {
+                            pending = "sheets-append" to (file.first + "|" + parts[1])
+                            "Sheet \"${file.second}\" में नई लाइन जोड़ूँ? हाँ या ना बोलिए"
+                        }
                     }
                 }
                 else -> "यह command नहीं पहचानी गई"
@@ -670,7 +729,11 @@ object NeviaGoogle {
                 lower == "recent" -> listDrive(token, slideFilter)
                 lower.startsWith("search ") ->
                     listDrive(token, "name contains '" + cmd.substring(7).replace("'", "") + "' and " + slideFilter)
-                lower.startsWith("read ") -> readSlides(token, cmd.substring(5).trim())
+                lower.startsWith("read ") -> {
+                    val key = cmd.substring(5).trim()
+                    val file = findFile(token, key, slideFilter)
+                    if (file == null) notFound(key) else readSlides(token, file.first)
+                }
                 lower.startsWith("create ") -> {
                     val title = cmd.substring(7).trim()
                     pending = "slides-create" to title
@@ -679,10 +742,15 @@ object NeviaGoogle {
                 lower.startsWith("addslide ") -> {
                     val parts = cmd.substring(9).split("|", limit = 2).map { it.trim() }
                     if (parts.size < 2) {
-                        "Presentation का id और slide का शीर्षक, दोनों चाहिए"
+                        "Presentation का नाम और slide का शीर्षक, दोनों चाहिए"
                     } else {
-                        pending = "slides-add" to (parts[0] + "|" + parts[1])
-                        "इस Presentation में नया slide जोड़ूँ? हाँ या ना बोलिए"
+                        val file = findFile(token, parts[0], slideFilter)
+                        if (file == null) {
+                            notFound(parts[0])
+                        } else {
+                            pending = "slides-add" to (file.first + "|" + parts[1])
+                            "\"${file.second}\" में नया slide जोड़ूँ? हाँ या ना बोलिए"
+                        }
                     }
                 }
                 else -> "यह command नहीं पहचानी गई"
