@@ -127,15 +127,31 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     var showHistory by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
+    // Live से आने वाली चीज़ें
+    val liveVersion = NeviaOverlayService.chatVersion
+    val livePartial = NeviaOverlayService.chatPartial
+    val liveWaiting = NeviaOverlayService.chatWaiting
+    val liveSpeaking = NeviaOverlayService.chatSpeaking
+    val liveError = NeviaOverlayService.chatError
+
     LaunchedEffect(Unit) {
         NeviaBrain.load(context)
         messages = readChat(context)
     }
+    LaunchedEffect(liveVersion) { messages = readChat(context) }
+    LaunchedEffect(liveError) { if (liveError.isNotEmpty()) errorText = liveError }
 
+    // सिर्फ़ फ़ाइल वाले जवाब की आवाज़ रोकता है
     fun stopVoice() {
         voiceTurn++
         NeviaVoice.stop()
         playing = false
+    }
+
+    // हर तरह की आवाज़ रोकता है
+    fun stopAll() {
+        stopVoice()
+        NeviaOverlayService.endChat()
     }
 
     // Chat से बाहर जाने पर आवाज़ बंद
@@ -145,7 +161,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         } else if (listening) {
             listening = false
         } else {
-            stopVoice()
+            stopAll()
             onBack()
         }
     }
@@ -153,6 +169,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         onDispose {
             voiceTurn++
             NeviaVoice.stop()
+            NeviaOverlayService.endChat()
         }
     }
 
@@ -172,15 +189,17 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         pending?.let { add(ChatMsg(true, it)) }
         val s = streaming
         if (!s.isNullOrEmpty()) add(ChatMsg(false, s))
-        else if (thinking) add(ChatMsg(false, "सोच रही हूँ..."))
+        else if (livePartial.isNotEmpty()) add(ChatMsg(false, livePartial))
+        else if (thinking || liveWaiting) add(ChatMsg(false, "सोच रही हूँ..."))
     }
 
-    LaunchedEffect(display.size, streaming?.length) {
+    LaunchedEffect(display.size, streaming?.length, livePartial.length) {
         if (display.isNotEmpty()) listState.animateScrollToItem(display.size - 1)
     }
 
-    fun startAsk(question: String, key: String, file: NeviaFile?) {
-        stopVoice()
+    // फ़ोटो या फ़ाइल वाला सवाल पुराने तरीके से जाता है
+    fun askFile(question: String, key: String, file: NeviaFile) {
+        stopAll()
         val turn = voiceTurn
         val voiceId = NeviaVoice.begin(
             onDone = { if (turn == voiceTurn) playing = false },
@@ -191,7 +210,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         // पहला वाक्य, जो जवाब पूरा होने से पहले बोलने भेजा गया
         var first = ""
         errorText = ""
-        pending = if (file == null) question else "$question [फ़ाइल: ${file.name}]"
+        pending = "$question [फ़ाइल: ${file.name}]"
         streaming = null
         thinking = true
         NeviaBrain.ask(
@@ -215,7 +234,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
             onError = { msg ->
                 // सवाल वापस input में, ताकि दोबारा भेज सकें
                 stopVoice()
-                input = if (file == null) question else ""
+                input = question
                 attached = file
                 pending = null
                 streaming = null
@@ -253,7 +272,14 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         }
         input = ""
         attached = null
-        startAsk(question, key, file)
+        if (file == null) {
+            // लिखा message Live को, जवाब उसी की आवाज़ में
+            stopVoice()
+            errorText = ""
+            NeviaOverlayService.sendChat(context, question)
+        } else {
+            askFile(question, key, file)
+        }
     }
 
     // History खुली हो तो chat की जगह वही दिखती है
@@ -275,7 +301,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "वापस") {
-                stopVoice()
+                stopAll()
                 onBack()
             }
             Spacer(Modifier.width(14.dp))
@@ -287,7 +313,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                 modifier = Modifier.weight(1f)
             )
             RoundButton(Icons.Rounded.History, "पुरानी चैट") {
-                stopVoice()
+                stopAll()
                 showHistory = true
             }
         }
@@ -318,8 +344,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                 modifier = Modifier.padding(bottom = 6.dp)
             )
         }
-
-        if (playing) {
+        if (playing || liveSpeaking || liveWaiting) {
             Text(
                 "रोकें",
                 color = Plum,
@@ -328,12 +353,11 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .glass(20)
-                    .clickable { stopVoice() }
+                    .clickable { stopAll() }
                     .padding(horizontal = 24.dp, vertical = 10.dp)
             )
             Spacer(Modifier.height(8.dp))
         }
-
         attached?.let { file ->
             Row(
                 Modifier.fillMaxWidth().glass(20).padding(start = 14.dp),
@@ -350,7 +374,6 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
         }
-
         Box {
             AttachMenu(
                 open = attachOpen,
@@ -406,7 +429,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                             .size(40.dp)
                             .clip(CircleShape)
                             .clickable {
-                                stopVoice()
+                                stopAll()
                                 errorText = ""
                                 listening = true
                             },
@@ -467,7 +490,6 @@ private fun ChatItem(
 ) {
     // छोटा thumbnail (पहली बार decode होने पर cache में रहता है)
     val thumb = remember(m.photo) { if (m.photo.isEmpty()) null else decodeImage(m.photo, 256) }
-
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = if (m.fromUser) Alignment.End else Alignment.Start
@@ -490,7 +512,6 @@ private fun ChatItem(
             }
             Spacer(Modifier.height(4.dp))
         }
-
         if (m.text.isNotEmpty()) {
             Box(
                 Modifier
@@ -512,7 +533,6 @@ private fun ChatItem(
                 )
             }
         }
-
         if (done && !m.fromUser) {
             Box(
                 Modifier.padding(top = 2.dp).size(34.dp).clip(CircleShape)
