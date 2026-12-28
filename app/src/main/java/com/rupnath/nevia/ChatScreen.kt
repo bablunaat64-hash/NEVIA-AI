@@ -11,7 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,13 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.ThumbDown
-import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -41,7 +35,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -97,6 +90,13 @@ private fun decodeImage(data: String, maxSide: Int): ImageBitmap? {
     }
 }
 
+// पहला पूरा वाक्य, अभी पूरा न हुआ हो तो null
+private fun firstSentence(text: String): String? {
+    if (text.length <= 20) return null
+    val end = Regex("[।?!\\n]|\\.\\s").find(text, 20) ?: return null
+    return text.substring(0, end.range.last + 1)
+}
+
 @Composable
 fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     val context = LocalContext.current
@@ -111,15 +111,21 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     var thinking by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
     var playing by remember { mutableStateOf(false) }
+    // हर नई आवाज़ का नंबर, ताकि पुरानी आवाज़ का नतीजा नई को न छेड़े
+    var voiceTurn by remember { mutableStateOf(0) }
     // पूरी स्क्रीन पर खुली फ़ोटो (Base64), null = कुछ नहीं खुला
     var fullPhoto by remember { mutableStateOf<String?>(null) }
-    // messages की index -> true = पसंद, false = पसंद नहीं (यह screen बंद होने पर खो जाता है)
-    val votes = remember { mutableStateMapOf<Int, Boolean>() }
     val listState = rememberLazyListState()
 
     LaunchedEffect(Unit) {
         NeviaBrain.load(context)
         messages = readChat(context)
+    }
+
+    fun stopVoice() {
+        voiceTurn++
+        NeviaVoice.stop()
+        playing = false
     }
 
     // Chat से बाहर जाने पर आवाज़ बंद
@@ -129,12 +135,15 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         } else if (listening) {
             listening = false
         } else {
-            NeviaVoice.stop()
+            stopVoice()
             onBack()
         }
     }
     DisposableEffect(Unit) {
-        onDispose { NeviaVoice.stop() }
+        onDispose {
+            voiceTurn++
+            NeviaVoice.stop()
+        }
     }
 
     // फ़ोटो, फ़ाइल या कैमरे से आई चीज़ यहाँ लगती है
@@ -161,8 +170,16 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     }
 
     fun startAsk(question: String, key: String, file: NeviaFile?) {
-        NeviaVoice.stop()
-        playing = false
+        stopVoice()
+        val turn = voiceTurn
+        val voiceId = NeviaVoice.begin(
+            onDone = { if (turn == voiceTurn) playing = false },
+            onError = { if (turn == voiceTurn) errorText = it }
+        )
+        playing = true
+        val reply = StringBuilder()
+        // पहला वाक्य, जो जवाब पूरा होने से पहले बोलने भेजा गया
+        var first = ""
         errorText = ""
         pending = if (file == null) question else "$question [फ़ाइल: ${file.name}]"
         streaming = null
@@ -176,9 +193,18 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                 pending = null
                 streaming = null
                 thinking = false
+                val last = messages.lastOrNull()
+                if (turn == voiceTurn && last != null && !last.fromUser) {
+                    val full = last.text.substringBefore("\n\nSources:")
+                    val rest = if (full.startsWith(first)) full.substring(first.length)
+                    else full.drop(first.length)
+                    if (rest.isNotBlank()) NeviaVoice.add(context, key, voiceId, rest.trim())
+                    NeviaVoice.finish(voiceId)
+                }
             },
             onError = { msg ->
                 // सवाल वापस input में, ताकि दोबारा भेज सकें
+                stopVoice()
                 input = if (file == null) question else ""
                 attached = file
                 pending = null
@@ -190,6 +216,13 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
             file = file,
             onPiece = { piece ->
                 streaming = (streaming ?: "") + piece
+                reply.append(piece)
+                if (first.isEmpty() && turn == voiceTurn) {
+                    firstSentence(reply.toString())?.let {
+                        first = it
+                        NeviaVoice.add(context, key, voiceId, it.trim())
+                    }
+                }
             },
             persona = true
         )
@@ -213,45 +246,6 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         startAsk(question, key, file)
     }
 
-    fun regenerate() {
-        if (thinking) return
-        val key = NeviaKey.load(context)
-        if (key == null) {
-            onKey()
-            return
-        }
-        // आख़िरी जवाब हटाकर उसी सवाल को फिर से भेजते हैं
-        val question = NeviaBrain.dropLastReply() ?: return
-        votes.clear()
-        messages = readChat(context)
-        startAsk(question, key, null)
-    }
-
-    fun play(text: String) {
-        if (playing) {
-            NeviaVoice.stop()
-            playing = false
-            return
-        }
-        val key = NeviaKey.load(context)
-        if (key == null) {
-            onKey()
-            return
-        }
-        playing = true
-        NeviaVoice.speak(
-            context,
-            key,
-            text.substringBefore("\n\nSources:"),
-            onStart = {},
-            onDone = { playing = false },
-            onError = {
-                playing = false
-                errorText = it
-            }
-        )
-    }
-
     Column(
         Modifier
             .fillMaxSize()
@@ -262,7 +256,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "वापस") {
-                NeviaVoice.stop()
+                stopVoice()
                 onBack()
             }
             Spacer(Modifier.width(14.dp))
@@ -274,15 +268,13 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                 modifier = Modifier.weight(1f)
             )
             RoundButton(Icons.Rounded.Delete, "बातचीत मिटाएँ") {
-                NeviaVoice.stop()
+                stopVoice()
                 NeviaBrain.forget()
                 messages = emptyList()
                 pending = null
                 streaming = null
                 thinking = false
-                playing = false
                 errorText = ""
-                votes.clear()
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -292,19 +284,12 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            itemsIndexed(display) { i, m ->
+            items(display.size) { i ->
+                val m = display[i]
                 ChatItem(
                     m = m,
                     done = i < messages.size,
-                    vote = votes[i],
-                    playing = playing,
                     onCopy = { clipboard.setText(AnnotatedString(m.text)) },
-                    onEdit = { input = m.text },
-                    onPlay = { play(m.text) },
-                    onVote = { v ->
-                        if (votes[i] == v) votes.remove(i) else votes[i] = v
-                    },
-                    onRegen = { regenerate() },
                     onPhoto = { fullPhoto = m.photo }
                 )
             }
@@ -318,6 +303,21 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 6.dp)
             )
+        }
+
+        if (playing) {
+            Text(
+                "रोकें",
+                color = Plum,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .glass(20)
+                    .clickable { stopVoice() }
+                    .padding(horizontal = 24.dp, vertical = 10.dp)
+            )
+            Spacer(Modifier.height(8.dp))
         }
 
         attached?.let { file ->
@@ -392,8 +392,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                             .size(40.dp)
                             .clip(CircleShape)
                             .clickable {
-                                NeviaVoice.stop()
-                                playing = false
+                                stopVoice()
                                 errorText = ""
                                 listening = true
                             },
@@ -446,31 +445,10 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
 }
 
 @Composable
-private fun ActionIcon(
-    icon: ImageVector,
-    desc: String,
-    tint: Color = SoftText,
-    onClick: () -> Unit
-) {
-    Box(
-        Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, desc, tint = tint, modifier = Modifier.size(18.dp))
-    }
-}
-
-@Composable
 private fun ChatItem(
     m: ChatMsg,
     done: Boolean,
-    vote: Boolean?,
-    playing: Boolean,
     onCopy: () -> Unit,
-    onEdit: () -> Unit,
-    onPlay: () -> Unit,
-    onVote: (Boolean) -> Unit,
-    onRegen: () -> Unit,
     onPhoto: () -> Unit
 ) {
     // छोटा thumbnail (पहली बार decode होने पर cache में रहता है)
@@ -521,31 +499,16 @@ private fun ChatItem(
             }
         }
 
-        if (done) {
-            Row(Modifier.padding(top = 2.dp)) {
-                ActionIcon(Icons.Rounded.ContentCopy, "कॉपी करें", onClick = onCopy)
-                if (m.fromUser) {
-                    ActionIcon(Icons.Rounded.Edit, "बदलकर भेजें", onClick = onEdit)
-                } else {
-                    ActionIcon(
-                        if (playing) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                        if (playing) "रोकें" else "सुनें",
-                        onClick = onPlay
-                    )
-                    ActionIcon(
-                        Icons.Rounded.ThumbUp,
-                        "पसंद",
-                        tint = if (vote == true) DeepPink else SoftText,
-                        onClick = { onVote(true) }
-                    )
-                    ActionIcon(
-                        Icons.Rounded.ThumbDown,
-                        "पसंद नहीं",
-                        tint = if (vote == false) DeepPink else SoftText,
-                        onClick = { onVote(false) }
-                    )
-                    ActionIcon(Icons.Rounded.Refresh, "दोबारा बनाएँ", onClick = onRegen)
-                }
+        if (done && !m.fromUser) {
+            Box(
+                Modifier.padding(top = 2.dp).size(34.dp).clip(CircleShape)
+                    .clickable(onClick = onCopy),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.ContentCopy, "कॉपी करें",
+                    tint = SoftText, modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
