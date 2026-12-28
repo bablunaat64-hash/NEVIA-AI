@@ -34,7 +34,7 @@ enum class NeviaService(
     val ready: Boolean
 ) {
     GMAIL("Gmail", "Email management", "com.google.android.gm", "gmail.modify,gmail.compose", true),
-    DRIVE("Google Drive", "Cloud file management", "com.google.android.apps.docs", "drive", false),
+    DRIVE("Google Drive", "Cloud file management", "com.google.android.apps.docs", "drive", true),
     CALENDAR("Google Calendar", "Meetings and events", "com.google.android.calendar", "calendar.readonly", true),
     CONTACTS("Google Contacts", "Contact management", "com.google.android.contacts", "contacts", false),
     TASKS("Google Tasks", "Task management", "com.google.android.apps.tasks", "tasks", false),
