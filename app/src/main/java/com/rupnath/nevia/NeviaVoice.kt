@@ -25,6 +25,13 @@ object NeviaVoice {
     @Volatile
     private var current = 0
 
+    // टुकड़ों में बोलने की कतार
+    private val queue = ArrayList<File?>()
+    private var nextPart = 0
+    private var closed = false
+    private var endCall: () -> Unit = {}
+    private var failCall: (String) -> Unit = {}
+
     fun speak(
         context: Context,
         apiKey: String,
@@ -52,6 +59,100 @@ object NeviaVoice {
                 main.post { if (id == current) onError(e.message ?: "आवाज़ नहीं बन पाई") }
             }
         }.start()
+    }
+
+    // टुकड़ों वाली आवाज़ शुरू करो, लौटे नंबर से add और finish बुलाते हैं
+    fun begin(onDone: () -> Unit, onError: (String) -> Unit): Int {
+        stop()
+        queue.clear()
+        nextPart = 0
+        closed = false
+        endCall = onDone
+        failCall = onError
+        return current
+    }
+
+    // एक टुकड़े की आवाज़ तुरंत बननी शुरू होती है, बजती क्रम से है
+    fun add(context: Context, apiKey: String, id: Int, text: String) {
+        val cache = context.applicationContext.cacheDir
+        val voice = NeviaVoiceChoice.get(context)
+        main.post {
+            if (id != current) return@post
+            val index = queue.size
+            queue.add(null)
+            Thread {
+                try {
+                    val file = File(cache, "nevia_voice_${id}_$index.wav")
+                    file.writeBytes(download(apiKey, text, voice))
+                    main.post {
+                        if (id == current && index < queue.size) {
+                            queue[index] = file
+                            playNext(id)
+                        } else file.delete()
+                    }
+                } catch (e: IOException) {
+                    main.post { dropFrom(id, index, "Internet check कीजिए") }
+                } catch (e: Exception) {
+                    main.post { dropFrom(id, index, e.message ?: "आवाज़ नहीं बन पाई") }
+                }
+            }.start()
+        }
+    }
+
+    // अब और टुकड़े नहीं आएँगे
+    fun finish(id: Int) {
+        main.post {
+            if (id != current) return@post
+            closed = true
+            playNext(id)
+        }
+    }
+
+    // जो टुकड़ा नहीं बना उसे छोड़ो, बज रही आवाज़ पूरी होने दो
+    private fun dropFrom(id: Int, index: Int, message: String) {
+        if (id != current) return
+        while (queue.size > index) queue.removeAt(queue.size - 1)
+        closed = true
+        failCall(message)
+        playNext(id)
+    }
+
+    private fun playNext(id: Int) {
+        if (id != current || player != null) return
+        if (nextPart >= queue.size) {
+            if (closed) {
+                closed = false
+                endCall()
+            }
+            return
+        }
+        val file = queue[nextPart] ?: return
+        nextPart++
+        try {
+            val media = MediaPlayer()
+            player = media
+            media.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            media.setDataSource(file.absolutePath)
+            media.setOnCompletionListener {
+                it.release()
+                player = null
+                file.delete()
+                playNext(id)
+            }
+            media.prepare()
+            media.start()
+        } catch (e: Exception) {
+            file.delete()
+            player?.release()
+            player = null
+            failCall("आवाज़ नहीं चल पाई")
+            playNext(id)
+        }
     }
 
     // आवाज़ का demo: एक बार बनता है, फिर phone में save रहता है
