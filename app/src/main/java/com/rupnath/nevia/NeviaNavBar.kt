@@ -29,10 +29,11 @@ import androidx.compose.ui.unit.dp
 private val navItems = listOf(
     MenuItem("Home", Icons.Rounded.Home),
     MenuItem("Assistant", Icons.Rounded.SmartToy),
-    MenuItem("Create", Icons.Rounded.Code),
+    MenuItem("Connected", Icons.Rounded.Link),
     MenuItem("Files", Icons.Rounded.Folder),
     MenuItem("Yaadein", Icons.Rounded.Psychology),
-    MenuItem("Chat", Icons.Rounded.Forum)
+    MenuItem("Chat", Icons.Rounded.Forum),
+    MenuItem("Create", Icons.Rounded.Code)
 )
 
 @Composable
@@ -101,15 +102,23 @@ fun NeviaNavBar(
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
                 Row(
                     Modifier.fillMaxSize().padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // बीच में mic की जगह (2 items हों तो 1 के बाद)
-                    val middle = if (pages[page].size > 2) 2 else 1
-                    pages[page].forEachIndexed { index, item ->
-                        if (index == middle) Spacer(Modifier.width(72.dp))
-                        NavItem(item.icon, item.label, item.label == current) {
-                            if (item.label != (current ?: "Home")) onSoon(item.label)
+                    // mic के बाईं और दाईं तरफ़ बराबर जगह (3 items हों तो 1 बाईं, 2 दाईं)
+                    val items = pages[page]
+                    val middle = if (items.size >= 4) 2 else 1
+                    listOf(items.take(middle), items.drop(middle)).forEachIndexed { side, part ->
+                        if (side == 1) Spacer(Modifier.width(72.dp))
+                        Row(
+                            Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            part.forEach { item ->
+                                NavItem(item.icon, item.label, item.label == current) {
+                                    if (item.label != (current ?: "Home")) onSoon(item.label)
+                                }
+                            }
                         }
                     }
                 }
