@@ -281,12 +281,14 @@ fun MyVoiceScreen(onBack: () -> Unit) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text("सिर्फ़ मेरी आवाज़", color = Plum, fontWeight = FontWeight.Bold)
-                Text("अभी असर नहीं करता, Live से जोड़ना बाकी है",
-                    color = SoftText, fontSize = 11.sp)
+                Text(
+                    if (onlyMe) "चालू: Live में \"सुनो\" या \"मेरा काम करो\" कहने पर ही जवाब"
+                    else "बंद: Live में हर बात का जवाब",
+                    color = SoftText, fontSize = 11.sp
+                )
             }
             Switch(
                 checked = onlyMe,
-                enabled = hasProfile,
                 onCheckedChange = {
                     onlyMe = it
                     prefs.edit().putBoolean("only_me", it).apply()
@@ -314,7 +316,7 @@ fun MyVoiceScreen(onBack: () -> Unit) {
                 Column {
                     Text("आपकी आवाज़ सफलतापूर्वक सेव हो गई है!",
                         color = Green, fontWeight = FontWeight.ExtraBold)
-                    Text("अब NEVIA आपकी आवाज़ पहचानने में इसका इस्तेमाल करेगी।",
+                    Text("अभी Live में आवाज़ की पहचान बंद है।",
                         color = Green, fontSize = 12.sp)
                 }
             }
