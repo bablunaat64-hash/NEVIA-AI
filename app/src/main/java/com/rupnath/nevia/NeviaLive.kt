@@ -10,6 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 
 class NeviaLive(
@@ -28,6 +29,9 @@ class NeviaLive(
     // Transcription के टुकड़े जोड़ कर रखते हैं, turn पूरा होने पर भेजते हैं
     private val userText = StringBuilder()
     private val modelText = StringBuilder()
+
+    // जगाने वाले शब्द का text देर से आ सकता है, तब तक जवाब की आवाज़ रोक कर रखते हैं
+    private val held = ConcurrentLinkedQueue<ByteArray>()
 
     // कोड के इंतज़ार में बोली गई बात, इसे AI नहीं, ऐप जाँचता है
     private val codeText = StringBuilder()
@@ -77,6 +81,8 @@ class NeviaLive(
 
     fun stop() {
         flushText()
+        NeviaWake.sleep()
+        held.clear()
         main.removeCallbacks(checkCode)
         codeText.clear()
         HologramState.emoji = ""
@@ -102,6 +108,8 @@ class NeviaLive(
         val m = modelText.toString().trim()
         userText.clear()
         modelText.clear()
+        // जागी नहीं थी तो कुछ नहीं लिखते
+        if (!NeviaWake.isAwake(context)) return
         if (u.isNotEmpty()) onLiveText("user", u)
         if (m.isNotEmpty()) onLiveText("model", m)
     }
@@ -318,7 +326,7 @@ class NeviaLive(
             val data = JSONObject(text)
             if (data.has("setupComplete")) main.post { startAudio(ws) }
             data.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let { calls ->
-                main.post { runTools(ws, calls) }
+                main.post { whenAwake(ws, calls, 0) }
             }
             val content = data.optJSONObject("serverContent") ?: return
 
@@ -329,7 +337,13 @@ class NeviaLive(
                         turnDone = false
                         HologramState.emoji = ""
                     }
-                    if (NeviaCode.waiting(context)) hearCode(it) else userText.append(it)
+                    if (NeviaCode.waiting(context)) {
+                        NeviaWake.keepAwake()
+                        hearCode(it)
+                    } else {
+                        userText.append(it)
+                        NeviaWake.hear(context, it)
+                    }
                 }
             }
             // NEVIA की बोली बात का text
@@ -337,26 +351,60 @@ class NeviaLive(
                 if (it.isNotEmpty() && !NeviaCode.waiting(context)) modelText.append(it)
             }
 
+            // जाग गई तो रुकी हुई आवाज़ अब बजाओ
+            if (NeviaWake.isAwake(context)) {
+                while (true) audio.play(held.poll() ?: break)
+            }
+
             if (content.optBoolean("interrupted")) {
                 turnDone = true
+                held.clear()
                 audio.flush()
                 main.post { if (ws === socket) onState(NeviaState.Listening) }
             }
-            if (content.optBoolean("turnComplete")) {
-                turnDone = true
-                main.post { if (ws === socket) flushText() }
-            }
 
             // कोड के इंतज़ार में AI की आवाज़ नहीं बजेगी
-            if (NeviaCode.waiting(context)) return
+            val parts = if (NeviaCode.waiting(context)) null
+            else content.optJSONObject("modelTurn")?.optJSONArray("parts")
+            if (parts != null) {
+                for (i in 0 until parts.length()) {
+                    val sound = parts.getJSONObject(i).optJSONObject("inlineData") ?: continue
+                    val bytes = Base64.decode(sound.getString("data"), Base64.DEFAULT)
+                    if (NeviaWake.isAwake(context)) {
+                        if (NeviaWake.needed(context)) NeviaWake.keepAwake()
+                        audio.play(bytes)
+                    } else {
+                        held.add(bytes)
+                        if (held.size > 300) held.poll()
+                    }
+                }
+            }
 
-            val parts = content.optJSONObject("modelTurn")?.optJSONArray("parts") ?: return
-            for (i in 0 until parts.length()) {
-                val sound = parts.getJSONObject(i).optJSONObject("inlineData") ?: continue
-                audio.play(Base64.decode(sound.getString("data"), Base64.DEFAULT))
+            if (content.optBoolean("turnComplete")) {
+                turnDone = true
+                if (!NeviaWake.isAwake(context)) {
+                    held.clear()
+                    NeviaWake.sleep()
+                }
+                main.post { if (ws === socket) flushText() }
             }
         } catch (e: Exception) {
             fail(ws, "Live का जवाब समझ नहीं आया")
+        }
+    }
+
+    // जगाने वाले शब्द का text आने तक थोड़ा रुको, फिर काम करो या मना करो
+    private fun whenAwake(ws: WebSocket, calls: JSONArray, tries: Int) {
+        if (ws !== socket) return
+        when {
+            NeviaCode.waiting(context) || NeviaWake.isAwake(context) -> runTools(ws, calls)
+            tries < 4 -> main.postDelayed({ whenAwake(ws, calls, tries + 1) }, 500)
+            else -> for (i in 0 until calls.length()) {
+                respond(
+                    ws, calls.getJSONObject(i),
+                    "जगाने वाला शब्द नहीं बोला गया। कुछ मत बोलिए और कुछ मत कीजिए"
+                )
+            }
         }
     }
 
