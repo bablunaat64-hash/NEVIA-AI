@@ -37,7 +37,7 @@ enum class NeviaService(
     DRIVE("Google Drive", "Cloud file management", "com.google.android.apps.docs", "drive", true),
     CALENDAR("Google Calendar", "Meetings and events", "com.google.android.calendar", "calendar.readonly", true),
     CONTACTS("Google Contacts", "Contact management", "com.google.android.contacts", "contacts", false),
-    TASKS("Google Tasks", "Task management", "com.google.android.apps.tasks", "tasks", false),
+    TASKS("Google Tasks", "Task management", "com.google.android.apps.tasks", "tasks", true),
     DOCS("Google Docs", "Documents", "com.google.android.apps.docs.editors.docs", "documents", false),
     SHEETS("Google Sheets", "Spreadsheets", "com.google.android.apps.docs.editors.sheets", "spreadsheets", false),
     SLIDES("Google Slides", "Presentations", "com.google.android.apps.docs.editors.slides", "presentations", false)
