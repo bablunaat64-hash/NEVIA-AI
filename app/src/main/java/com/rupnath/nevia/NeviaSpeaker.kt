@@ -4,31 +4,46 @@ import android.content.Context
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig
 import java.io.File
+import java.nio.ByteBuffer
 import kotlin.math.sqrt
 
-// आवाज़ पहचान: नई आवाज़ को आपके सेव नमूनों से मिलाना
+// आवाज़ पहचान: 5 नमूनों से profile बनाना और नई आवाज़ मिलाना
 object NeviaSpeaker {
 
     private var extractor: SpeakerEmbeddingExtractor? = null
 
+    private fun profile(context: Context) = File(context.filesDir, "myvoice.profile")
+
+    fun hasProfile(context: Context): Boolean = profile(context).length() > 0
+
+    // पाँचों नमूने ठीक हों तभी profile सेव होती है
+    @Synchronized
+    fun save(context: Context): Boolean = runCatching {
+        val prints = (1..5).map {
+            voicePrint(context, File(context.filesDir, "myvoice_$it.pcm")) ?: return false
+        }
+        val sum = FloatArray(prints[0].size)
+        prints.forEach { p -> for (i in sum.indices) sum[i] += p[i] }
+        val mine = unit(sum)
+        val bytes = ByteBuffer.allocate(mine.size * 4)
+        mine.forEach { bytes.putFloat(it) }
+        val temp = File(context.filesDir, "myvoice.tmp")
+        temp.writeBytes(bytes.array())
+        temp.renameTo(profile(context))
+    }.getOrDefault(false)
+
     // -1 से 1 तक मिलान; null = जाँच नहीं हो पाई
     @Synchronized
     fun score(context: Context, test: File): Float? = runCatching {
-        val saved = (1..3).map { File(context.filesDir, "myvoice_$it.pcm") }
-            .filter { it.exists() }
-            .mapNotNull { print(context, it) }
-        if (saved.isEmpty()) return null
-        val now = print(context, test) ?: return null
-        val mine = FloatArray(now.size)
-        saved.forEach { p -> for (i in mine.indices) mine[i] += p[i] }
-        val a = unit(mine)
+        val bytes = ByteBuffer.wrap(profile(context).readBytes())
+        val mine = FloatArray(bytes.remaining() / 4) { bytes.float }
+        val now = voicePrint(context, test) ?: return null
         var dot = 0f
-        for (i in a.indices) dot += a[i] * now[i]
+        for (i in mine.indices) dot += mine[i] * now[i]
         dot
     }.getOrNull()
 
-    // एक रिकॉर्डिंग की आवाज़ की पहचान (voice print)
-    private fun print(context: Context, file: File): FloatArray? {
+    private fun voicePrint(context: Context, file: File): FloatArray? {
         val samples = speech(file.readBytes())
         // कम से कम आधा सेकंड बोली चाहिए
         if (samples.size < 8000) return null
