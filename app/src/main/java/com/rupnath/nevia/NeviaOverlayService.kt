@@ -52,13 +52,14 @@ class NeviaOverlayService : Service() {
 
         private var instance: NeviaOverlayService? = null
 
-        // सिर्फ़ लिखकर पूछने वाली Live, इसमें mic बंद रहता है
-        private var chatLive: NeviaLive? = null
+        // Live जुड़ने तक लिखे हुए message यहाँ रुकते हैं
+        private val queued = mutableListOf<String>()
 
         fun start(context: Context) {
             try {
                 context.startForegroundService(Intent(context, NeviaOverlayService::class.java))
             } catch (e: Exception) {
+                endChat()
                 Toast.makeText(context, "Live शुरू नहीं हुई", Toast.LENGTH_SHORT).show()
             }
         }
@@ -73,45 +74,24 @@ class NeviaOverlayService : Service() {
             chatVersion++
         }
 
-        // Chat में लिखा message, जवाब Live वाली आवाज़ में आता है
+        // लिखा message: पूरी Live चालू होती है (mic के साथ), फिर message उसी को जाता है
         fun sendChat(context: Context, text: String) {
             val app = context.applicationContext
-            val key = NeviaKey.load(app) ?: return
+            if (NeviaKey.load(app) == null) return
             NeviaBrain.load(app)
             NeviaVoice.stop()
             chatError = ""
             chatWaiting = true
-            // पूरी Live पहले से चल रही हो तो उसी को भेजो
-            instance?.live?.let {
-                if (liveOn && it.sendText(text)) return
-            }
-            chatLive?.let {
-                if (it.sendText(text)) return
-            }
-            val session = NeviaLive(
-                app,
-                onState = { chatSpeaking = it == NeviaState.Speaking },
-                onError = { error ->
-                    // खाली बैठी connection बंद हो तो error नहीं दिखाते
-                    if (chatWaiting) chatError = error
-                    endChat()
-                },
-                onLiveText = { role, said -> addChat(role, said) },
-                onCreate = { createRequest = it }
-            )
-            session.onPartial = { chatPartial = it }
-            chatLive = session
-            session.start(key, listen = false)
-            session.sendText(text)
+            if (liveOn && instance?.live?.sendText(text) == true) return
+            queued.add(text)
+            if (!liveOn) start(app)
         }
 
+        // जो जवाब आना बाकी था उसे छोड़ते हैं, Live बंद नहीं होती
         fun endChat() {
-            val session = chatLive
-            chatLive = null
-            session?.stop()
+            queued.clear()
             chatPartial = ""
             chatWaiting = false
-            chatSpeaking = false
         }
     }
 
@@ -126,6 +106,7 @@ class NeviaOverlayService : Service() {
             foreground()
         } catch (e: Exception) {
             message = "Live शुरू नहीं हुई"
+            endChat()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -172,7 +153,6 @@ class NeviaOverlayService : Service() {
             return
         }
         NeviaVoice.stop()
-        endChat()
         // Chat कभी न खुली हो, तब भी Live की बातें सेव हों
         NeviaBrain.load(this)
         tries = 0
@@ -188,11 +168,18 @@ class NeviaOverlayService : Service() {
             },
             onError = { error ->
                 // connection टूटे तो 3 बार दोबारा जोड़ो
+                if (chatWaiting) {
+                    chatWaiting = false
+                    chatError = "जवाब नहीं आया, message फिर से भेजिए"
+                }
                 if (tries < MAX_RETRY) {
                     tries++
                     show(NeviaState.Thinking)
                     message = "दोबारा जुड़ रही हूँ..."
-                    handler.postDelayed({ live?.start(key) }, 1500)
+                    handler.postDelayed({
+                        live?.start(key)
+                        sendQueued()
+                    }, 1500)
                 } else {
                     end(error)
                 }
@@ -208,6 +195,14 @@ class NeviaOverlayService : Service() {
         )
         live?.onPartial = { chatPartial = it }
         live?.start(key)
+        sendQueued()
+    }
+
+    private fun sendQueued() {
+        val session = live ?: return
+        val waiting = queued.toList()
+        queued.clear()
+        waiting.forEach { session.sendText(it) }
     }
 
     private fun end(error: String = "") {
@@ -215,6 +210,7 @@ class NeviaOverlayService : Service() {
         live?.stop()
         live = null
         liveOn = false
+        endChat()
         state = if (error.isEmpty()) NeviaState.Idle else NeviaState.Error
         NeviaVoiceLight.hide()
         message = error
