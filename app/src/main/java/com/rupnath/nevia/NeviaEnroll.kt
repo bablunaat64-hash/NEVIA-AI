@@ -105,6 +105,7 @@ class EnrollRecorder(
 
     @Volatile private var cancelled = false
     @Volatile private var complete = false
+    @Volatile private var offline = false
     @Volatile private var problem: String? = null
 
     fun cancel() {
@@ -156,7 +157,7 @@ class EnrollRecorder(
                 val seconds = ((now - started) / 1000).toInt()
                 post { onLevel(level, seconds) }
                 // बोलते समय बीच-बीच में शब्द पहचानो
-                if (fresh && now - lastSent > 2500 && request?.isAlive != true) {
+                if (!offline && fresh && now - lastSent > 2500 && request?.isAlive != true) {
                     fresh = false
                     lastSent = now
                     val copy = audio.toByteArray()
@@ -181,7 +182,8 @@ class EnrollRecorder(
         request?.join()
         val data = audio.toByteArray()
         if (!complete) listen(data)
-        val passed = complete && voiced >= 80000
+        // server न मिले तो लंबाई देखकर नमूना मान लो
+        val passed = (complete || offline) && voiced >= 80000
         val saved = passed && runCatching {
             File(app.filesDir, "myvoice_${index + 1}.pcm").writeBytes(data)
         }.isSuccess
@@ -191,7 +193,7 @@ class EnrollRecorder(
                 when {
                     saved -> "बहुत अच्छा!"
                     passed -> "नमूना सेव नहीं हो पाया"
-                    complete -> "थोड़ा धीरे और पूरा वाक्य बोलिए"
+                    complete || offline -> "थोड़ा धीरे और पूरा वाक्य बोलिए"
                     else -> problem ?: "वाक्य पूरा नहीं हुआ, फिर बोलिए"
                 }
             )
@@ -228,6 +230,7 @@ class EnrollRecorder(
                 link.outputStream.use { it.write(body.toString().toByteArray()) }
                 val code = link.responseCode
                 if (code != 200) {
+                    offline = true
                     problem = if (code == 429) "Free limit पूरी हो गई, थोड़ी देर बाद करें"
                     else "शब्द पहचान नहीं हो पाई ($code)"
                     return
@@ -244,12 +247,14 @@ class EnrollRecorder(
                 val found = NeviaEnroll.match(sentence, heard.toString())
                 // पहचान में एक शब्द की चूक चलेगी
                 complete = found.count { !it } <= 1
+                offline = false
                 problem = null
                 post { onWords(found) }
             } finally {
                 link.disconnect()
             }
         } catch (e: Exception) {
+            offline = true
             problem = "Internet check कीजिए"
         }
     }
