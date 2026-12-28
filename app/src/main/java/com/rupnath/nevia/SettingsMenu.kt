@@ -11,7 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Accessibility
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
@@ -63,7 +62,6 @@ private val menuEntries = listOf(
     MenuEntry("voice", "आवाज़", "NEVIA की आवाज़ चुनें", Icons.Rounded.RecordVoiceOver),
     MenuEntry("permissions", "Permissions", "Phone की इजाज़तें", Icons.Rounded.Security),
     MenuEntry("advanced", "एडवांस परमिशन", "Accessibility, battery और बाकी खास इजाज़तें", Icons.Rounded.Accessibility),
-    MenuEntry("browser", "Browser", "NEVIA की search history", Icons.Rounded.Language),
     MenuEntry("unlock", "Voice Unlock", "आवाज़ से फ़ोन लॉक और अनलॉक", voiceUnlockIcon),
     MenuEntry("myvoice", "मेरी आवाज़", "अपनी आवाज़ और सीक्रेट कोड सेव करें", Icons.Rounded.Mic)
 )
