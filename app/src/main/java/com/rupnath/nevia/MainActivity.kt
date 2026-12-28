@@ -41,6 +41,8 @@ val SoftShadow = Color(0xFFD9DDF7)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // ऐप नए सिरे से खुला (Recents से हटाने के बाद), तो पिछली चैट History में जाए
+        if (savedInstanceState == null) NeviaBrain.newChat(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(0, 0),
             navigationBarStyle = SystemBarStyle.light(0, 0)
