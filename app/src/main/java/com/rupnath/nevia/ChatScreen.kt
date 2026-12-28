@@ -1,5 +1,9 @@
 package com.rupnath.nevia
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.widget.Toast
+import android.Manifest
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -131,7 +135,6 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     val liveVersion = NeviaOverlayService.chatVersion
     val livePartial = NeviaOverlayService.chatPartial
     val liveWaiting = NeviaOverlayService.chatWaiting
-    val liveSpeaking = NeviaOverlayService.chatSpeaking
     val liveError = NeviaOverlayService.chatError
 
     LaunchedEffect(Unit) {
@@ -139,29 +142,47 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         messages = readChat(context)
     }
     LaunchedEffect(liveVersion) { messages = readChat(context) }
+    val liveOn = NeviaOverlayService.liveOn
+    LaunchedEffect(liveOn) { if (liveOn) listening = false }
     LaunchedEffect(liveError) { if (liveError.isNotEmpty()) errorText = liveError }
+
+    // फ़ाइल का जवाब बोलते समय Live का mic रोकते हैं
+    var micHeld by remember { mutableStateOf(false) }
+    fun holdMic() {
+        if (NeviaOverlayService.liveOn && !NeviaMute.mic) {
+            NeviaMute.mic = true
+            micHeld = true
+        }
+    }
+    fun freeMic() {
+        if (micHeld) {
+            NeviaMute.mic = false
+            micHeld = false
+        }
+    }
 
     // सिर्फ़ फ़ाइल वाले जवाब की आवाज़ रोकता है
     fun stopVoice() {
         voiceTurn++
         NeviaVoice.stop()
         playing = false
+        freeMic()
     }
 
-    // हर तरह की आवाज़ रोकता है
+    // Chat की आवाज़ और इंतज़ार रोकता है, Live चलती रहती है
     fun stopAll() {
         stopVoice()
         NeviaOverlayService.endChat()
     }
 
-    // Chat से बाहर जाने पर आवाज़ बंद
+    // Chat से बाहर जाने पर फ़ाइल वाली आवाज़ बंद, Live चालू रहती है
     BackHandler {
         if (fullPhoto != null) {
             fullPhoto = null
         } else if (listening) {
             listening = false
         } else {
-            stopAll()
+            stopVoice()
             onBack()
         }
     }
@@ -169,7 +190,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         onDispose {
             voiceTurn++
             NeviaVoice.stop()
-            NeviaOverlayService.endChat()
+            freeMic()
         }
     }
 
@@ -200,10 +221,21 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     // फ़ोटो या फ़ाइल वाला सवाल पुराने तरीके से जाता है
     fun askFile(question: String, key: String, file: NeviaFile) {
         stopAll()
+        holdMic()
         val turn = voiceTurn
         val voiceId = NeviaVoice.begin(
-            onDone = { if (turn == voiceTurn) playing = false },
-            onError = { if (turn == voiceTurn) errorText = it }
+            onDone = {
+                if (turn == voiceTurn) {
+                    playing = false
+                    freeMic()
+                }
+            },
+            onError = {
+                if (turn == voiceTurn) {
+                    errorText = it
+                    freeMic()
+                }
+            }
         )
         playing = true
         val reply = StringBuilder()
@@ -257,6 +289,22 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         )
     }
 
+    // mic की permission माँगते समय लिखा हुआ सवाल यहाँ रुकता है
+    var waitingText by remember { mutableStateOf<String?>(null) }
+    val permission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val typed = waitingText
+        waitingText = null
+        if (typed != null) {
+            if (granted) NeviaOverlayService.sendChat(context, typed)
+            else {
+                input = typed
+                errorText = "Mic की permission के बिना Live चालू नहीं होगी"
+            }
+        }
+    }
+
     fun send() {
         val file = attached
         var question = input.trim()
@@ -276,7 +324,12 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
             // लिखा message Live को, जवाब उसी की आवाज़ में
             stopVoice()
             errorText = ""
-            NeviaOverlayService.sendChat(context, question)
+            if (NeviaOverlayService.liveOn || hasMicPermission(context)) {
+                NeviaOverlayService.sendChat(context, question)
+            } else {
+                waitingText = question
+                permission.launch(Manifest.permission.RECORD_AUDIO)
+            }
         } else {
             askFile(question, key, file)
         }
@@ -301,7 +354,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "वापस") {
-                stopAll()
+                stopVoice()
                 onBack()
             }
             Spacer(Modifier.width(14.dp))
@@ -313,7 +366,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                 modifier = Modifier.weight(1f)
             )
             RoundButton(Icons.Rounded.History, "पुरानी चैट") {
-                stopAll()
+                stopVoice()
                 showHistory = true
             }
         }
@@ -344,7 +397,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                 modifier = Modifier.padding(bottom = 6.dp)
             )
         }
-        if (playing || liveSpeaking || liveWaiting) {
+        if (playing || liveWaiting) {
             Text(
                 "रोकें",
                 color = Plum,
@@ -429,9 +482,14 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                             .size(40.dp)
                             .clip(CircleShape)
                             .clickable {
-                                stopAll()
-                                errorText = ""
-                                listening = true
+                                // Live का अपना mic चालू है, दूसरा नहीं खोलते
+                                if (NeviaOverlayService.liveOn) {
+                                    Toast.makeText(context, "Live सुन रही है, सीधे बोलिए", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    stopAll()
+                                    errorText = ""
+                                    listening = true
+                                }
                             },
                         contentAlignment = Alignment.Center
                     ) { Icon(Icons.Rounded.Mic, "बोलें", tint = DeepPink, modifier = Modifier.size(22.dp)) }
