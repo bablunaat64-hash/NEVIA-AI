@@ -20,7 +20,8 @@ object NeviaSpeaker {
     @Synchronized
     fun save(context: Context): Boolean = runCatching {
         val prints = (1..5).map {
-            voicePrint(context, File(context.filesDir, "myvoice_$it.pcm")) ?: return false
+            val file = File(context.filesDir, "myvoice_$it.pcm")
+            voicePrint(context, file.readBytes()) ?: return false
         }
         val sum = FloatArray(prints[0].size)
         prints.forEach { p -> for (i in sum.indices) sum[i] += p[i] }
@@ -33,18 +34,22 @@ object NeviaSpeaker {
     }.getOrDefault(false)
 
     // -1 से 1 तक मिलान; null = जाँच नहीं हो पाई
+    fun score(context: Context, test: File): Float? =
+        runCatching { scorePcm(context, test.readBytes()) }.getOrNull()
+
+    // सीधे mic की आवाज़ का मिलान (16000 Hz, 16-bit)
     @Synchronized
-    fun score(context: Context, test: File): Float? = runCatching {
+    fun scorePcm(context: Context, pcm: ByteArray): Float? = runCatching {
         val bytes = ByteBuffer.wrap(profile(context).readBytes())
         val mine = FloatArray(bytes.remaining() / 4) { bytes.float }
-        val now = voicePrint(context, test) ?: return null
+        val now = voicePrint(context, pcm) ?: return null
         var dot = 0f
         for (i in mine.indices) dot += mine[i] * now[i]
         dot
     }.getOrNull()
 
-    private fun voicePrint(context: Context, file: File): FloatArray? {
-        val samples = speech(file.readBytes())
+    private fun voicePrint(context: Context, pcm: ByteArray): FloatArray? {
+        val samples = speech(pcm)
         // कम से कम आधा सेकंड बोली चाहिए
         if (samples.size < 8000) return null
         val ex = extractor ?: SpeakerEmbeddingExtractor(
