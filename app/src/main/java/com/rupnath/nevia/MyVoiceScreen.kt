@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -53,8 +54,9 @@ private fun record(context: Context, file: File, onDone: (Boolean) -> Unit) {
             val min = AudioRecord.getMinBufferSize(
                 rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
+            // Live वाला ही mic तरीका, ताकि मिलान सही हो
             val mic = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION, rate,
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
                 maxOf(min, 4096)
             )
@@ -86,7 +88,7 @@ fun MyVoiceScreen(onBack: () -> Unit) {
     var oldCode by remember { mutableStateOf("") }
     var newCode by remember { mutableStateOf("") }
     var count by remember { mutableStateOf(savedCount(context)) }
-    var recording by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
 
     BackHandler(onBack = onBack)
@@ -112,21 +114,53 @@ fun MyVoiceScreen(onBack: () -> Unit) {
         }
     }
 
-    fun recordNext() {
-        if (recording) return
+    fun ready(): Boolean {
+        if (busy) return false
         if (!hasMicPermission(context)) {
             permission.launch(Manifest.permission.RECORD_AUDIO)
-            return
+            return false
         }
         NeviaOverlayService.finishLive()
         NeviaVoice.stop()
-        val next = if (count >= SAMPLES) 1 else count + 1
-        recording = true
+        busy = true
         status = "बोलिए… (4 सेकंड)"
+        return true
+    }
+
+    fun recordNext() {
+        if (!ready()) return
+        val next = if (count >= SAMPLES) 1 else count + 1
         record(context, sample(context, next)) { ok ->
-            recording = false
+            busy = false
             count = savedCount(context)
             status = if (ok) "नमूना $next सेव हो गया ✅" else "आवाज़ नहीं आई, फिर कोशिश करें"
+        }
+    }
+
+    fun test() {
+        if (count < SAMPLES) {
+            status = "पहले 3 नमूने रिकॉर्ड करें"
+            return
+        }
+        if (!ready()) return
+        val file = File(context.filesDir, "myvoice_test.pcm")
+        record(context, file) { ok ->
+            if (!ok) {
+                busy = false
+                status = "आवाज़ नहीं आई, फिर कोशिश करें"
+                return@record
+            }
+            status = "जाँच रही हूँ…"
+            val app = context.applicationContext
+            Thread {
+                val score = NeviaSpeaker.score(app, file)
+                file.delete()
+                Handler(Looper.getMainLooper()).post {
+                    busy = false
+                    status = if (score == null) "जाँच नहीं हो पाई, साफ़ और थोड़ा लंबा बोलें"
+                    else "आवाज़ का मिलान: ${(score * 100).toInt()}"
+                }
+            }.start()
         }
     }
 
@@ -139,16 +173,19 @@ fun MyVoiceScreen(onBack: () -> Unit) {
             modifier = Modifier.glass(24).clickable(onClick = onBack).padding(14.dp))
         Text("मेरी आवाज़", color = Plum, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
 
+        Text("आवाज़ के नमूने: $count / $SAMPLES", color = Plum, fontWeight = FontWeight.Bold)
+        Text("बटन दबाकर साफ़ आवाज़ में बोलें: नेविया, मेरा फ़ोन अनलॉक करो", color = SoftText)
+        PinkButton(if (busy) "रुकिए…" else "आवाज़ रिकॉर्ड करें") { recordNext() }
+        PinkButton("आवाज़ जाँचें") { test() }
+
+        if (status.isNotEmpty()) {
+            Text(status, color = DeepPurple, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+
         Text("सीक्रेट कोड (जैसे बोलते हैं, वैसे हिंदी में लिखें)", color = SoftText)
         if (hasCode) CodeField("पुराना कोड", oldCode) { oldCode = it }
         CodeField("नया कोड", newCode) { newCode = it }
         PinkButton("कोड सेव करें") { saveCode() }
-
-        Text("आवाज़ के नमूने: $count / $SAMPLES", color = Plum, fontWeight = FontWeight.Bold)
-        Text("बटन दबाकर साफ़ आवाज़ में बोलें: नेविया, मेरा फ़ोन अनलॉक करो", color = SoftText)
-        PinkButton(if (recording) "रिकॉर्ड हो रहा है…" else "आवाज़ रिकॉर्ड करें") { recordNext() }
-
-        if (status.isNotEmpty()) Text(status, color = DeepPurple, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -173,6 +210,6 @@ private fun PinkButton(text: String, onClick: () -> Unit) {
             .clickable(onClick = onClick).padding(vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
+        Text(text, color = Color.White, fontWeight = FontWeight.Bold)
     }
 }
