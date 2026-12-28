@@ -33,7 +33,7 @@ enum class NeviaService(
     val scope: String,
     val ready: Boolean
 ) {
-    GMAIL("Gmail", "Email management", "com.google.android.gm", "gmail.modify", true),
+    GMAIL("Gmail", "Email management", "com.google.android.gm", "gmail.modify,gmail.compose", true),
     DRIVE("Google Drive", "Cloud file management", "com.google.android.apps.docs", "drive", false),
     CALENDAR("Google Calendar", "Meetings and events", "com.google.android.calendar", "calendar.readonly", true),
     CONTACTS("Google Contacts", "Contact management", "com.google.android.contacts", "contacts", false),
@@ -69,11 +69,9 @@ object NeviaGoogle {
             null
         }
 
-    private fun scopes(service: NeviaService): List<Scope> = listOf(
-        Scope(AUTH + service.scope),
-        Scope(AUTH + "userinfo.email"),
-        Scope(AUTH + "userinfo.profile")
-    )
+    private fun scopes(service: NeviaService): List<Scope> =
+        service.scope.split(",").map { Scope(AUTH + it) } +
+            listOf(Scope(AUTH + "userinfo.email"), Scope(AUTH + "userinfo.profile"))
 
     // अनुमति माँगने की request, screen भी यही इस्तेमाल करती है
     fun request(context: Context, service: NeviaService): AuthorizationRequest {
