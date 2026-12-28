@@ -63,7 +63,7 @@ private val menuEntries = listOf(
     MenuEntry("permissions", "Permissions", "Phone की इजाज़तें", Icons.Rounded.Security),
     MenuEntry("advanced", "एडवांस परमिशन", "Accessibility, battery और बाकी खास इजाज़तें", Icons.Rounded.Accessibility),
     MenuEntry("unlock", "Voice Unlock", "आवाज़ से फ़ोन लॉक और अनलॉक", voiceUnlockIcon),
-    MenuEntry("myvoice", "मेरी आवाज़", "अपनी आवाज़ और सीक्रेट कोड सेव करें", Icons.Rounded.Mic)
+    MenuEntry("myvoice", "जगाने वाले शब्द", "\"सुनो\" और \"मेरा काम करो\"", Icons.Rounded.Mic)
 )
 
 @Composable
