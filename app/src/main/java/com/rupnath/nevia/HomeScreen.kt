@@ -50,6 +50,7 @@ fun HomeScreen(onKey: () -> Unit) {
     var showAdvPerms by remember { mutableStateOf(false) }
     var showBrowser by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
+    var showConnected by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var attachOpen by remember { mutableStateOf(false) }
     var attached by remember { mutableStateOf<NeviaFile?>(null) }
@@ -60,6 +61,7 @@ fun HomeScreen(onKey: () -> Unit) {
             "Image" -> showImage = true
             "Chat" -> showChat = true
             "Yaadein" -> showYaadein = true
+            "Connected" -> showConnected = true
             "Assistant" -> showAssistant = true
             "Home" -> Unit
             else -> soon(it)
@@ -279,6 +281,7 @@ fun HomeScreen(onKey: () -> Unit) {
         showImage = false
         showChat = false
         showYaadein = false
+        showConnected = false
         showAssistant = false
         showBrowser = false
         CreateRequest.pending = asked
@@ -304,7 +307,7 @@ fun HomeScreen(onKey: () -> Unit) {
     }
 
     // दूसरी screen और Chat पर भी Live चालू; Voice screen की अपनी आवाज़ है, वहाँ बंद
-    val away = showFiles || showCreate || showImage || showChat ||
+    val away = showFiles || showCreate || showImage || showChat || showConnected ||
         showNotes || showVoice || showPerms || showAdvPerms || showYaadein || showAssistant || showBrowser
     LaunchedEffect(away, showChat, showVoice) {
         if (away) {
@@ -314,12 +317,13 @@ fun HomeScreen(onKey: () -> Unit) {
         }
     }
 
-    // Create, Files, Chat और Yaadein पर भी नीचे की पट्टी
+    // Create, Files, Chat, Yaadein और Connected पर भी नीचे की पट्टी
     val tab = when {
         showFiles -> "Files"
         showCreate -> "Create"
         showYaadein -> "Yaadein"
         showChat -> "Chat"
+        showConnected -> "Connected"
         else -> null
     }
     if (tab != null) {
@@ -331,6 +335,7 @@ fun HomeScreen(onKey: () -> Unit) {
                     "Files" -> FilesScreen(onBack = { showFiles = false })
                     "Create" -> CreateScreen(onBack = { showCreate = false })
                     "Yaadein" -> YaadeinScreen(onBack = { showYaadein = false })
+                    "Connected" -> ConnectedScreen(onBack = { showConnected = false })
                     else -> ChatScreen(onBack = { showChat = false }, onKey = onKey)
                 }
             }
@@ -348,6 +353,7 @@ fun HomeScreen(onKey: () -> Unit) {
                         showCreate = false
                         showYaadein = false
                         showChat = false
+                        showConnected = false
                         open(it)
                     }
                 )
