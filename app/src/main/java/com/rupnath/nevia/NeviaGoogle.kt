@@ -22,6 +22,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -38,7 +39,7 @@ enum class NeviaService(
 ) {
     GMAIL("Gmail", "Email management", "com.google.android.gm", "gmail.modify,gmail.compose", true),
     DRIVE("Google Drive", "Cloud file management", "com.google.android.apps.docs", "drive", true),
-    CALENDAR("Google Calendar", "Meetings and events", "com.google.android.calendar", "calendar.readonly", true),
+    CALENDAR("Google Calendar", "Meetings and events", "com.google.android.calendar", "calendar.events", true),
     CONTACTS("Google Contacts", "Contact management", "com.google.android.contacts", "contacts", false),
     TASKS("Google Tasks", "Task management", "com.google.android.apps.tasks", "tasks", true),
     DOCS("Google Docs", "Documents", "com.google.android.apps.docs.editors.docs", "documents,drive", true),
@@ -239,6 +240,7 @@ object NeviaGoogle {
                     lower.startsWith("docs ") -> docsCommand(app, text.substring(5).trim())
                     lower.startsWith("sheets ") -> sheetsCommand(app, text.substring(7).trim())
                     lower.startsWith("slides ") -> slidesCommand(app, text.substring(7).trim())
+                    lower.startsWith("calendar ") -> calendarCommand(app, text.substring(9).trim())
                     else -> "यह command नहीं पहचानी गई। Commands: gmail recent, gmail search <शब्द>, " +
                         "gmail draft <email> | <विषय> | <लिखाई>, gmail trash <id>, drive recent, " +
                         "drive search <शब्द>, drive trash <id>, tasks recent, tasks add <title>, " +
@@ -246,7 +248,8 @@ object NeviaGoogle {
                         "docs create <नाम> | <लिखाई>, docs append <id> | <लिखाई>, sheets recent, sheets search <शब्द>, " +
                         "sheets read <id>, sheets create <नाम>, sheets append <id> | <a, b, c>, slides recent, " +
                         "slides search <शब्द>, slides read <id>, slides create <नाम>, " +
-                        "slides addslide <id> | <शीर्षक>, confirm yes, confirm no"
+                        "slides addslide <id> | <शीर्षक>, calendar add <शीर्षक> | <YYYY-MM-DD HH:mm> | <मिनट>, " +
+                        "confirm yes, confirm no"
                 }
             } catch (e: IOException) {
                 "Internet check कीजिए, काम नहीं हुआ"
@@ -320,6 +323,7 @@ object NeviaGoogle {
             kind.startsWith("docs") -> NeviaService.DOCS
             kind.startsWith("sheets") -> NeviaService.SHEETS
             kind.startsWith("slides") -> NeviaService.SLIDES
+            kind.startsWith("calendar") -> NeviaService.CALENDAR
             else -> NeviaService.GMAIL
         }
         return withToken(app, service) { token ->
@@ -382,6 +386,17 @@ object NeviaGoogle {
                     val parts = id.split("|", limit = 2)
                     addSlide(token, parts[0], parts.getOrElse(1) { "" })
                     "नया slide जोड़ दिया गया"
+                }
+                "calendar-add" -> {
+                    val p = id.split("|")
+                    val start = LocalDateTime.parse(p[1]).atZone(ZoneId.systemDefault())
+                    val end = start.plusMinutes(p[2].toLong())
+                    val event = JSONObject().put("summary", p[0])
+                        .put("start", JSONObject().put("dateTime", start.toOffsetDateTime().toString()))
+                        .put("end", JSONObject().put("dateTime", end.toOffsetDateTime().toString()))
+                    api("https://www.googleapis.com/calendar/v3/calendars/primary/events", token, "POST",
+                        event.toString())
+                    "Meeting Calendar में जोड़ दी गई"
                 }
                 "task-add" -> {
                     api("https://tasks.googleapis.com/tasks/v1/lists/@default/tasks", token, "POST",
@@ -722,5 +737,23 @@ object NeviaGoogle {
             "https://slides.googleapis.com/v1/presentations/$presId:batchUpdate", token, "POST",
             JSONObject().put("requests", JSONArray().put(insert)).toString()
         )
+    }
+
+    // Calendar में meeting जोड़ना ("हाँ या ना" के बाद). पढ़ना पहले से calendar() में है
+    private fun calendarCommand(app: Context, cmd: String): String {
+        if (!connected(app, NeviaService.CALENDAR)) return "Google Calendar जुड़ा नहीं है। Connected screen में Connect दबाइए"
+        val parts = cmd.split("|").map { it.trim() }
+        if (!cmd.lowercase().startsWith("add ") || parts.size < 2) {
+            return "Meeting के लिए नाम, तारीख़-समय (YYYY-MM-DD HH:mm) और मिनट चाहिए"
+        }
+        val title = parts[0].substring(4).trim()
+        val start = try {
+            LocalDateTime.parse(parts[1].replace(" ", "T"))
+        } catch (e: Exception) {
+            return "तारीख़-समय ऐसा लिखिए: 2026-12-29 16:30"
+        }
+        val minutes = parts.getOrNull(2)?.toLongOrNull() ?: 60L
+        pending = "calendar-add" to "$title|$start|$minutes"
+        return "Meeting \"$title\", $start से $minutes मिनट, Calendar में जोड़ूँ? हाँ या ना बोलिए"
     }
 }
