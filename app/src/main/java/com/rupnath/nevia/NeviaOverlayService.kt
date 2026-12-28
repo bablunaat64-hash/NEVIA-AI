@@ -39,7 +39,21 @@ class NeviaOverlayService : Service() {
             private set
         var createRequest by mutableStateOf<String?>(null)
 
+        // Chat screen के लिए: बदलती चैट, बनता हुआ जवाब और हालत
+        var chatVersion by mutableStateOf(0)
+            private set
+        var chatPartial by mutableStateOf("")
+            private set
+        var chatWaiting by mutableStateOf(false)
+            private set
+        var chatSpeaking by mutableStateOf(false)
+            private set
+        var chatError by mutableStateOf("")
+
         private var instance: NeviaOverlayService? = null
+
+        // सिर्फ़ लिखकर पूछने वाली Live, इसमें mic बंद रहता है
+        private var chatLive: NeviaLive? = null
 
         fun start(context: Context) {
             try {
@@ -51,6 +65,53 @@ class NeviaOverlayService : Service() {
 
         fun finishLive() {
             instance?.end()
+        }
+
+        private fun addChat(role: String, text: String) {
+            NeviaBrain.addLive(role, text)
+            if (role != "user") chatWaiting = false
+            chatVersion++
+        }
+
+        // Chat में लिखा message, जवाब Live वाली आवाज़ में आता है
+        fun sendChat(context: Context, text: String) {
+            val app = context.applicationContext
+            val key = NeviaKey.load(app) ?: return
+            NeviaBrain.load(app)
+            NeviaVoice.stop()
+            chatError = ""
+            chatWaiting = true
+            // पूरी Live पहले से चल रही हो तो उसी को भेजो
+            instance?.live?.let {
+                if (liveOn && it.sendText(text)) return
+            }
+            chatLive?.let {
+                if (it.sendText(text)) return
+            }
+            val session = NeviaLive(
+                app,
+                onState = { chatSpeaking = it == NeviaState.Speaking },
+                onError = { error ->
+                    // खाली बैठी connection बंद हो तो error नहीं दिखाते
+                    if (chatWaiting) chatError = error
+                    endChat()
+                },
+                onLiveText = { role, said -> addChat(role, said) },
+                onCreate = { createRequest = it }
+            )
+            session.onPartial = { chatPartial = it }
+            chatLive = session
+            session.start(key, listen = false)
+            session.sendText(text)
+        }
+
+        fun endChat() {
+            val session = chatLive
+            chatLive = null
+            session?.stop()
+            chatPartial = ""
+            chatWaiting = false
+            chatSpeaking = false
         }
     }
 
@@ -111,6 +172,9 @@ class NeviaOverlayService : Service() {
             return
         }
         NeviaVoice.stop()
+        endChat()
+        // Chat कभी न खुली हो, तब भी Live की बातें सेव हों
+        NeviaBrain.load(this)
         tries = 0
         liveOn = true
         show(NeviaState.Thinking)
@@ -133,7 +197,7 @@ class NeviaOverlayService : Service() {
                     end(error)
                 }
             },
-            onLiveText = { role, text -> NeviaBrain.addLive(role, text) },
+            onLiveText = { role, text -> addChat(role, text) },
             onCreate = {
                 createRequest = it
                 packageManager.getLaunchIntentForPackage(packageName)?.let { app ->
@@ -142,6 +206,7 @@ class NeviaOverlayService : Service() {
                 end()
             }
         )
+        live?.onPartial = { chatPartial = it }
         live?.start(key)
     }
 
