@@ -48,6 +48,14 @@ jobs:
             git push
           fi
 
+      - name: Download voice recognition files
+        run: |
+          mkdir -p app/libs app/src/main/assets
+          curl -fL --retry 3 -o app/libs/sherpa-onnx-1.12.15.aar \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.15/sherpa-onnx-1.12.15.aar
+          curl -fL --retry 3 -o app/src/main/assets/speaker.onnx \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx
+
       - name: Build
         run: gradle :app:assembleDebug --stacktrace
         env:
