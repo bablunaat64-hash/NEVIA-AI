@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
+import java.text.Normalizer
 import java.util.Locale
 
 // सीक्रेट कोड जाँचना और NEVIA की आवाज़ बजाना
@@ -28,6 +29,22 @@ object NeviaCode {
         "code question", "lock code question"
     )
 
+    // बोले गए अंक: हर पंक्ति में 0 से 9 तक के शब्द
+    private val numbers: Map<String, String> = listOf(
+        "zero जीरो शून्य सिफर",
+        "one वन एक",
+        "two टू दो",
+        "three थ्री तीन",
+        "four फोर चार",
+        "five फाइव पांच पाँच",
+        "six सिक्स छह छः छे",
+        "seven सेवन सात",
+        "eight एट आठ",
+        "nine नाइन नौ"
+    ).flatMapIndexed { digit, row ->
+        row.split(" ").map { plain(it) to digit.toString() }
+    }.toMap()
+
     private var tts: TextToSpeech? = null
     private var player: MediaPlayer? = null
 
@@ -48,6 +65,12 @@ object NeviaCode {
         if (!locked(context)) {
             clear(context)
             return onDone("फ़ोन पहले से खुला है")
+        }
+        // कोड सेव ही न हो तो आवाज़ से नहीं खुलेगा
+        if (saved(context).isEmpty()) {
+            clear(context)
+            play(context, "no_code", "पहले ऐप में अपना सीक्रेट कोड सेव कीजिए")
+            return onDone(SILENT)
         }
         prefs(context).edit().putBoolean("waiting", true).apply()
         if (wrong(context) >= MAX) play(context, "locked_out", "फ़ोन लॉक ही रहेगा")
@@ -130,17 +153,27 @@ object NeviaCode {
         }
     }
 
-    private fun letters(value: String) = value.lowercase().filter {
-        it.isLetter() || it.category == CharCategory.NON_SPACING_MARK ||
-            it.category == CharCategory.COMBINING_SPACING_MARK
-    }
+    // नुक़्ता हटाकर एक जैसा रूप
+    private fun plain(text: String) =
+        Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace("\u093C", "")
 
-    // ऐप में सेव किया कोड; न हो तो पुराना वाला। थोड़ी गलती चलेगी
+    // कोड का मिलाने वाला रूप: अक्षर, मात्रा और अंक; बोले गए अंक भी अंक बनते हैं
+    fun normal(value: String): String =
+        plain(value)
+            .split(Regex("[^\\p{L}\\p{M}\\p{N}]+"))
+            .joinToString("") { word -> numbers[word] ?: word }
+            .map { if (it.isDigit()) Character.digit(it, 10).toString() else it.toString() }
+            .joinToString("")
+
+    private fun saved(context: Context) =
+        normal(NeviaKey.load(context, "secret_code").orEmpty())
+
+    // 8 से छोटा कोड पूरा सही चाहिए, लंबे में थोड़ी गलती चलेगी
     private fun matches(context: Context, said: String): Boolean {
-        val text = letters(said)
-        val saved = letters(NeviaKey.load(context, "secret_code").orEmpty())
-        val codes = if (saved.isEmpty()) listOf("खुलजाओसिमसिम", "khuljaosimsim") else listOf(saved)
-        return codes.any { distance(text, it) <= minOf(3, it.length / 4) }
+        val code = saved(context)
+        if (code.isEmpty()) return false
+        val slack = if (code.length < 8) 0 else minOf(3, code.length / 4)
+        return distance(normal(said), code) <= slack
     }
 
     private fun distance(a: String, b: String): Int {
