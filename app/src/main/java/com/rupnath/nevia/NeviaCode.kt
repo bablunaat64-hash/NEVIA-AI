@@ -6,7 +6,7 @@ import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 
-// lock का तरीका याद रखना, सीक्रेट कोड जाँचना और NEVIA की आवाज़ बजाना
+// सीक्रेट कोड जाँचना और NEVIA की आवाज़ बजाना
 object NeviaCode {
 
     private const val PREFS = "nevia_code"
@@ -34,23 +34,21 @@ object NeviaCode {
     // समय वाला lock हुआ
     fun markTimed(context: Context) {
         clear(context)
-        prefs(context).edit().putBoolean("timed", true).apply()
     }
 
     // सीधा "लॉक करो"
     fun lock(context: Context): String {
-        // पहले से समय वाला lock लगा हो तो कोड की शर्त नहीं हटेगी
-        if (!(timed(context) && locked(context))) clear(context)
+        // लॉक फ़ोन पर दोबारा "लॉक करो" से कोशिशें वापस नहीं मिलेंगी
+        if (!locked(context)) clear(context)
         return NeviaUnlock.lock(context).message
     }
 
-    // "अनलॉक करो"
+    // "अनलॉक करो": हर बार कोड पूछेंगे
     fun unlock(context: Context, onDone: (String) -> Unit) {
         if (!locked(context)) {
             clear(context)
             return onDone("फ़ोन पहले से खुला है")
         }
-        if (!timed(context)) return open(context, onDone)
         prefs(context).edit().putBoolean("waiting", true).apply()
         if (wrong(context) >= MAX) play(context, "locked_out", "फ़ोन लॉक ही रहेगा")
         else play(context, "ask_code", "बॉस, अनलॉक करने के लिए सीक्रेट कोड बताइए")
@@ -60,7 +58,7 @@ object NeviaCode {
     // क्या अभी सिर्फ़ कोड का इंतज़ार है
     fun waiting(context: Context): Boolean {
         if (!prefs(context).getBoolean("waiting", false)) return false
-        if (locked(context) && timed(context)) return true
+        if (locked(context)) return true
         // PIN या fingerprint से खुल गया
         clear(context)
         return false
@@ -86,12 +84,12 @@ object NeviaCode {
 
     // बोला गया कोड जाँचो
     fun check(context: Context, said: String, onDone: (String) -> Unit) {
-        if (!locked(context) || !timed(context)) return unlock(context, onDone)
+        if (!locked(context)) return unlock(context, onDone)
         if (wrong(context) >= MAX) {
             play(context, "locked_out", "फ़ोन लॉक ही रहेगा")
             return onDone(SILENT)
         }
-        if (matches(said)) return open(context, onDone)
+        if (matches(context, said)) return open(context, onDone)
 
         val count = wrong(context) + 1
         prefs(context).edit().putInt("wrong", count).apply()
@@ -132,13 +130,17 @@ object NeviaCode {
         }
     }
 
-    // थोड़ी गलती चलेगी (3 अक्षर तक)
-    private fun matches(said: String): Boolean {
-        val text = said.lowercase().filter {
-            it.isLetter() || it.category == CharCategory.NON_SPACING_MARK ||
-                it.category == CharCategory.COMBINING_SPACING_MARK
-        }
-        return listOf("खुलजाओसिमसिम", "khuljaosimsim").any { distance(text, it) <= 3 }
+    private fun letters(value: String) = value.lowercase().filter {
+        it.isLetter() || it.category == CharCategory.NON_SPACING_MARK ||
+            it.category == CharCategory.COMBINING_SPACING_MARK
+    }
+
+    // ऐप में सेव किया कोड; न हो तो पुराना वाला। थोड़ी गलती चलेगी
+    private fun matches(context: Context, said: String): Boolean {
+        val text = letters(said)
+        val saved = letters(NeviaKey.load(context, "secret_code").orEmpty())
+        val codes = if (saved.isEmpty()) listOf("खुलजाओसिमसिम", "khuljaosimsim") else listOf(saved)
+        return codes.any { distance(text, it) <= minOf(3, it.length / 4) }
     }
 
     private fun distance(a: String, b: String): Int {
@@ -157,14 +159,11 @@ object NeviaCode {
 
     private fun clear(context: Context) {
         prefs(context).edit()
-            .putBoolean("timed", false)
             .putBoolean("waiting", false)
             .putInt("wrong", 0)
             .putInt("turn", 0)
             .apply()
     }
-
-    private fun timed(context: Context) = prefs(context).getBoolean("timed", false)
 
     private fun wrong(context: Context) = prefs(context).getInt("wrong", 0)
 
