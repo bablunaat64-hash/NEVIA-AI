@@ -174,7 +174,7 @@ class EnrollRecorder(
         mic?.release()
         if (cancelled) return
 
-        // 32000 byte = 1 सेकंड; कम से कम ढाई सेकंड साफ़ बोली चाहिए
+        // 32000 byte = 1 सेकंड; कम से कम 1 सेकंड साफ़ बोली चाहिए
         if (voiced < 32000) {
             post { onDone(false, problem ?: "आवाज़ साफ़ नहीं आई, फिर बोलिए") }
             return
@@ -182,8 +182,8 @@ class EnrollRecorder(
         request?.join()
         val data = audio.toByteArray()
         if (!complete) listen(data)
-        // server न मिले तो लंबाई देखकर नमूना मान लो
-        val passed = (complete || offline) && voiced >= 80000
+        // server न मिले तो आवाज़ देखकर नमूना मान लो
+        val passed = complete || offline
         val saved = passed && runCatching {
             File(app.filesDir, "myvoice_${index + 1}.pcm").writeBytes(data)
         }.isSuccess
@@ -193,7 +193,6 @@ class EnrollRecorder(
                 when {
                     saved -> "बहुत अच्छा!"
                     passed -> "नमूना सेव नहीं हो पाया"
-                    complete || offline -> "थोड़ा धीरे और पूरा वाक्य बोलिए"
                     else -> problem ?: "वाक्य पूरा नहीं हुआ, फिर बोलिए"
                 }
             )
