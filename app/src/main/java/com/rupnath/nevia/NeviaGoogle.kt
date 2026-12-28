@@ -40,11 +40,13 @@ enum class NeviaService(
     GMAIL("Gmail", "Email management", "com.google.android.gm", "gmail.modify", true),
     DRIVE("Google Drive", "Cloud file management", "com.google.android.apps.docs", "drive", true),
     CALENDAR("Google Calendar", "Meetings and events", "com.google.android.calendar", "calendar.events", true),
-    CONTACTS("Google Contacts", "Contact management", "com.google.android.contacts", "contacts", false),
+    MEET("Google Meet", "Video meetings", "com.google.android.apps.tachyon", "calendar.events", false),
     TASKS("Google Tasks", "Task management", "com.google.android.apps.tasks", "tasks", true),
     DOCS("Google Docs", "Documents", "com.google.android.apps.docs.editors.docs", "documents", true),
     SHEETS("Google Sheets", "Spreadsheets", "com.google.android.apps.docs.editors.sheets", "spreadsheets", true),
-    SLIDES("Google Slides", "Presentations", "com.google.android.apps.docs.editors.slides", "presentations", true)
+    SLIDES("Google Slides", "Presentations", "com.google.android.apps.docs.editors.slides", "presentations", true),
+    FORMS("Google Forms", "Forms and responses", "com.google.android.apps.docs.editors.forms", "forms.body", false),
+    BLOGGER("Blogger", "Blog posts", "com.google.android.apps.blogger", "blogger", false)
 }
 
 object NeviaGoogle {
@@ -78,6 +80,7 @@ object NeviaGoogle {
         val extra = when (service) {
             NeviaService.GMAIL -> listOf("gmail.compose")
             NeviaService.DOCS, NeviaService.SHEETS, NeviaService.SLIDES -> listOf("drive")
+            NeviaService.FORMS -> listOf("forms.responses.readonly", "drive")
             else -> emptyList()
         }
         return (listOf(service.scope) + extra).map { Scope(AUTH + it) } +
@@ -132,7 +135,7 @@ object NeviaGoogle {
         }
         val request = RevokeAccessRequest.builder()
             .setAccount(Account(email, "com.google"))
-            .setScopes(NeviaService.values().flatMap { scopes(it) }.distinct())
+            .setScopes(NeviaService.values().filter { it.ready }.flatMap { scopes(it) }.distinct())
             .build()
         Identity.getAuthorizationClient(app).revokeAccess(request)
             .addOnSuccessListener {
