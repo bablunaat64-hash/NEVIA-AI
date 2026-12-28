@@ -7,6 +7,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -18,6 +20,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 // नया menu जोड़ना हो तो इस list में जोड़ें (हर पन्ने पर 4)
@@ -36,6 +40,7 @@ fun NeviaNavBar(
     onMic: () -> Unit,
     liveOn: Boolean = false,
     current: String? = null,
+    controls: Boolean = false,
     onSoon: (String) -> Unit
 ) {
     val pages = navItems.chunked(4)
@@ -55,10 +60,13 @@ fun NeviaNavBar(
         label = "ringAngle"
     )
 
+    // mute buttons दिखें तो पट्टी थोड़ी नीचे से शुरू होती है, ताकि टकराव न हो
+    val extra = if (controls) 30.dp else 0.dp
+
     Box(Modifier.fillMaxWidth()) {
         Box(
             Modifier
-                .padding(top = 22.dp)
+                .padding(top = 22.dp + extra)
                 .fillMaxWidth()
                 .drawBehind {
                     val w = size.width
@@ -166,6 +174,23 @@ fun NeviaNavBar(
             }
         }
 
+        // Live के mute buttons: बाईं तरफ़ mic, दाईं तरफ़ speaker
+        if (controls) {
+            MuteButton(
+                icon = if (NeviaMute.mic) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                label = if (NeviaMute.mic) "Mic चालू करें" else "Mic बंद करें",
+                x = (-90).dp,
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) { NeviaMute.mic = !NeviaMute.mic }
+            MuteButton(
+                icon = if (NeviaMute.speaker) Icons.AutoMirrored.Rounded.VolumeOff
+                else Icons.AutoMirrored.Rounded.VolumeUp,
+                label = if (NeviaMute.speaker) "आवाज़ चालू करें" else "आवाज़ बंद करें",
+                x = 90.dp,
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) { NeviaMute.speaker = !NeviaMute.speaker }
+        }
+
         // पन्ने के बिंदु
         Row(
             Modifier.align(Alignment.TopEnd).padding(end = 28.dp, top = 2.dp),
@@ -179,5 +204,28 @@ fun NeviaNavBar(
                 )
             }
         }
+    }
+}
+
+// पारदर्शी काँच जैसा गोल button, पीछे का background दिखता रहता है
+@Composable
+private fun MuteButton(
+    icon: ImageVector,
+    label: String,
+    x: Dp,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier
+            .offset(x = x, y = 11.dp)
+            .size(52.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.28f))
+            .border(2.dp, NeonPink.copy(alpha = 0.55f), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, label, tint = DeepPink, modifier = Modifier.size(28.dp))
     }
 }
