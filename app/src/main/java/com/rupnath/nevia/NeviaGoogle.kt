@@ -37,14 +37,14 @@ enum class NeviaService(
     val scope: String,
     val ready: Boolean
 ) {
-    GMAIL("Gmail", "Email management", "com.google.android.gm", "gmail.modify,gmail.compose", true),
+    GMAIL("Gmail", "Email management", "com.google.android.gm", "gmail.modify", true),
     DRIVE("Google Drive", "Cloud file management", "com.google.android.apps.docs", "drive", true),
     CALENDAR("Google Calendar", "Meetings and events", "com.google.android.calendar", "calendar.events", true),
     CONTACTS("Google Contacts", "Contact management", "com.google.android.contacts", "contacts", false),
     TASKS("Google Tasks", "Task management", "com.google.android.apps.tasks", "tasks", true),
-    DOCS("Google Docs", "Documents", "com.google.android.apps.docs.editors.docs", "documents,drive", true),
-    SHEETS("Google Sheets", "Spreadsheets", "com.google.android.apps.docs.editors.sheets", "spreadsheets,drive", true),
-    SLIDES("Google Slides", "Presentations", "com.google.android.apps.docs.editors.slides", "presentations,drive", true)
+    DOCS("Google Docs", "Documents", "com.google.android.apps.docs.editors.docs", "documents", true),
+    SHEETS("Google Sheets", "Spreadsheets", "com.google.android.apps.docs.editors.sheets", "spreadsheets", true),
+    SLIDES("Google Slides", "Presentations", "com.google.android.apps.docs.editors.slides", "presentations", true)
 }
 
 object NeviaGoogle {
@@ -73,9 +73,16 @@ object NeviaGoogle {
             null
         }
 
-    private fun scopes(service: NeviaService): List<Scope> =
-        service.scope.split(",").map { Scope(AUTH + it) } +
+    // ConnectedScreen पहली (मुख्य) अनुमति देखकर tick जाँचता है, इसलिए मुख्य scope अकेला रखा है
+    private fun scopes(service: NeviaService): List<Scope> {
+        val extra = when (service) {
+            NeviaService.GMAIL -> listOf("gmail.compose")
+            NeviaService.DOCS, NeviaService.SHEETS, NeviaService.SLIDES -> listOf("drive")
+            else -> emptyList()
+        }
+        return (listOf(service.scope) + extra).map { Scope(AUTH + it) } +
             listOf(Scope(AUTH + "userinfo.email"), Scope(AUTH + "userinfo.profile"))
+    }
 
     // अनुमति माँगने की request, screen भी यही इस्तेमाल करती है
     fun request(context: Context, service: NeviaService): AuthorizationRequest {
