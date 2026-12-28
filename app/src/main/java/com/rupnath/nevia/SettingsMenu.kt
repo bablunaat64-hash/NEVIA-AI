@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Accessibility
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
@@ -63,7 +64,8 @@ private val menuEntries = listOf(
     MenuEntry("permissions", "Permissions", "Phone की इजाज़तें", Icons.Rounded.Security),
     MenuEntry("advanced", "एडवांस परमिशन", "Accessibility, battery और बाकी खास इजाज़तें", Icons.Rounded.Accessibility),
     MenuEntry("browser", "Browser", "NEVIA की search history", Icons.Rounded.Language),
-    MenuEntry("unlock", "Voice Unlock", "आवाज़ से फ़ोन लॉक और अनलॉक", voiceUnlockIcon)
+    MenuEntry("unlock", "Voice Unlock", "आवाज़ से फ़ोन लॉक और अनलॉक", voiceUnlockIcon),
+    MenuEntry("myvoice", "मेरी आवाज़", "अपनी आवाज़ और सीक्रेट कोड सेव करें", Icons.Rounded.Mic)
 )
 
 @Composable
@@ -89,6 +91,7 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
     var picked by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var showUnlock by remember { mutableStateOf(false) }
+    var showMyVoice by remember { mutableStateOf(false) }
 
     BackHandler(enabled = open, onBack = onClose)
 
@@ -99,6 +102,9 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
         picked = null
         if (id == "unlock") {
             showUnlock = true
+            onClose()
+        } else if (id == "myvoice") {
+            showMyVoice = true
             onClose()
         } else {
             onPick(id)
@@ -185,6 +191,11 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
     if (showUnlock) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
             VoiceUnlockScreen(onBack = { showUnlock = false })
+        }
+    }
+    if (showMyVoice) {
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+            MyVoiceScreen(onBack = { showMyVoice = false })
         }
     }
 }
