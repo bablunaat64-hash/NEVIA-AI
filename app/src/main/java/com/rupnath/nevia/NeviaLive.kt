@@ -26,6 +26,15 @@ class NeviaLive(
     private val audio = NeviaAudio(context.applicationContext)
     private val client = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
 
+    // NEVIA बोलते-बोलते अब तक का लिखा, Chat में तुरंत दिखाने के लिए
+    var onPartial: (String) -> Unit = {}
+
+    // false हो तो mic नहीं खुलता (Chat से लिखकर पूछना)
+    private var listening = true
+    private var ready = false
+    // जुड़ने से पहले लिखा गया message यहाँ रुकता है
+    private var pendingText = ""
+
     // Transcription के टुकड़े जोड़ कर रखते हैं, turn पूरा होने पर भेजते हैं
     private val userText = StringBuilder()
     private val modelText = StringBuilder()
@@ -52,8 +61,9 @@ class NeviaLive(
     @Volatile
     private var socket: WebSocket? = null
 
-    fun start(apiKey: String) {
+    fun start(apiKey: String, listen: Boolean = true) {
         stop()
+        listening = listen
         // अभी चल रहा Live यही है, ताकि phone task का नतीजा इसी में बोला जाए
         current = this
         val url = "wss://generativelanguage.googleapis.com/ws/" +
@@ -79,8 +89,36 @@ class NeviaLive(
         })
     }
 
+    // Chat में लिखा message Live को भेजो, इस पर जगाने वाला शब्द नहीं लगता
+    fun sendText(text: String): Boolean {
+        val ws = socket ?: return false
+        // कोड के इंतज़ार में लिखी बात AI को नहीं जाती, ऐप जाँचता है
+        if (NeviaCode.waiting(context)) {
+            NeviaCode.check(context, text) { result ->
+                if (result.startsWith("ऐप ने").not()) say(result)
+            }
+            return true
+        }
+        flushText()
+        NeviaWake.keepAwake()
+        turnDone = false
+        HologramState.emoji = ""
+        onLiveText("user", text)
+        if (ready) deliver(ws, text)
+        else pendingText = if (pendingText.isEmpty()) text else "$pendingText\n$text"
+        return true
+    }
+
+    private fun deliver(ws: WebSocket, text: String) {
+        NeviaWake.keepAwake()
+        audio.flush()
+        ws.send(JSONObject().put("realtimeInput", JSONObject().put("text", text)).toString())
+    }
+
     fun stop() {
         flushText()
+        ready = false
+        pendingText = ""
         NeviaWake.sleep()
         held.clear()
         main.removeCallbacks(checkCode)
@@ -108,6 +146,7 @@ class NeviaLive(
         val m = modelText.toString().trim()
         userText.clear()
         modelText.clear()
+        onPartial("")
         // जागी नहीं थी तो कुछ नहीं लिखते
         if (!NeviaWake.isAwake(context)) return
         if (u.isNotEmpty()) onLiveText("user", u)
@@ -136,6 +175,26 @@ class NeviaLive(
             "When the user asks their name or about any of these details, answer from them " +
             "and never say you do not know. If a preferred name to call them is listed, " +
             "use it instead of Boss."
+    }
+
+    // अभी वाली चैट की आख़िरी बातें, ताकि Live को याद रहें
+    private fun pastChat(): String {
+        return try {
+            val raw = context.getSharedPreferences("nevia_chat", Context.MODE_PRIVATE)
+                .getString("history", null) ?: return ""
+            val all = JSONArray(raw)
+            val lines = StringBuilder()
+            for (i in maxOf(0, all.length() - 10) until all.length()) {
+                val item = all.getJSONObject(i)
+                val who = if (item.getString("role") == "user") "User" else "NEVIA"
+                lines.append(who).append(": ").append(item.getString("text").take(300)).append("\n")
+            }
+            if (lines.isEmpty()) ""
+            else "\n\nEarlier conversation, only for context. Do not repeat it or act on it " +
+                "unless the user asks:\n" + lines
+        } catch (e: Exception) {
+            ""
+        }
     }
 
     private fun setup(): String {
@@ -213,7 +272,8 @@ class NeviaLive(
             NeviaPersona.prompt(context) +
             "Speak in this personality before and after every task and while using the " +
             "camera. Its reply length preference replaces the short-reply rule above." +
-            memoryRules()
+            memoryRules() +
+            pastChat()
         val instruction = JSONObject()
             .put("parts", JSONArray().put(JSONObject().put("text", prompt)))
         return JSONObject().put(
@@ -348,7 +408,13 @@ class NeviaLive(
             }
             // NEVIA की बोली बात का text
             content.optJSONObject("outputTranscription")?.optString("text")?.let {
-                if (it.isNotEmpty() && !NeviaCode.waiting(context)) modelText.append(it)
+                if (it.isNotEmpty() && !NeviaCode.waiting(context)) {
+                    modelText.append(it)
+                    if (NeviaWake.isAwake(context)) {
+                        val soFar = modelText.toString()
+                        main.post { if (ws === socket && modelText.isNotEmpty()) onPartial(soFar) }
+                    }
+                }
             }
 
             // जाग गई तो रुकी हुई आवाज़ अब बजाओ
@@ -564,11 +630,16 @@ class NeviaLive(
                         onState(if (speaking) NeviaState.Speaking else NeviaState.Listening)
                     }
                 }
-            }
+            },
+            listen = listening
         )
         if (started) {
             NeviaCamera.onFrame = { jpeg -> sendVideo(ws, jpeg) }
             onState(NeviaState.Listening)
+            ready = true
+            val waiting = pendingText
+            pendingText = ""
+            if (waiting.isNotEmpty()) deliver(ws, waiting)
         } else {
             fail(ws, "Mic शुरू नहीं हो पाया")
         }
