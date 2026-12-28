@@ -48,6 +48,11 @@ jobs:
             git push
           fi
 
+      - name: Show SHA-1
+        run: |
+          keytool -list -v -keystore nevia.keystore -alias nevia \
+            -storepass:env KEYSTORE_PASSWORD | grep "SHA1:" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Download voice recognition files
         run: |
           mkdir -p app/libs app/src/main/assets
