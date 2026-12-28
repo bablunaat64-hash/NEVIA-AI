@@ -42,7 +42,7 @@ enum class NeviaService(
     CONTACTS("Google Contacts", "Contact management", "com.google.android.contacts", "contacts", false),
     TASKS("Google Tasks", "Task management", "com.google.android.apps.tasks", "tasks", true),
     DOCS("Google Docs", "Documents", "com.google.android.apps.docs.editors.docs", "documents,drive", true),
-    SHEETS("Google Sheets", "Spreadsheets", "com.google.android.apps.docs.editors.sheets", "spreadsheets", false),
+    SHEETS("Google Sheets", "Spreadsheets", "com.google.android.apps.docs.editors.sheets", "spreadsheets,drive", true),
     SLIDES("Google Slides", "Presentations", "com.google.android.apps.docs.editors.slides", "presentations", false)
 }
 
@@ -237,11 +237,13 @@ object NeviaGoogle {
                     lower.startsWith("drive ") -> driveCommand(app, text.substring(6).trim())
                     lower.startsWith("tasks ") -> tasksCommand(app, text.substring(6).trim())
                     lower.startsWith("docs ") -> docsCommand(app, text.substring(5).trim())
+                    lower.startsWith("sheets ") -> sheetsCommand(app, text.substring(7).trim())
                     else -> "यह command नहीं पहचानी गई। Commands: gmail recent, gmail search <शब्द>, " +
                         "gmail draft <email> | <विषय> | <लिखाई>, gmail trash <id>, drive recent, " +
                         "drive search <शब्द>, drive trash <id>, tasks recent, tasks add <title>, " +
                         "tasks done <id>, docs recent, docs search <शब्द>, docs read <id>, " +
-                        "docs create <नाम> | <लिखाई>, docs append <id> | <लिखाई>, confirm yes, confirm no"
+                        "docs create <नाम> | <लिखाई>, docs append <id> | <लिखाई>, sheets recent, sheets search <शब्द>, " +
+                        "sheets read <id>, sheets create <नाम>, sheets append <id> | <a, b, c>, confirm yes, confirm no"
                 }
             } catch (e: IOException) {
                 "Internet check कीजिए, काम नहीं हुआ"
@@ -313,6 +315,7 @@ object NeviaGoogle {
             kind.startsWith("drive") -> NeviaService.DRIVE
             kind.startsWith("task") -> NeviaService.TASKS
             kind.startsWith("docs") -> NeviaService.DOCS
+            kind.startsWith("sheets") -> NeviaService.SHEETS
             else -> NeviaService.GMAIL
         }
         return withToken(app, service) { token ->
@@ -344,6 +347,25 @@ object NeviaGoogle {
                     val parts = id.split("|", limit = 2)
                     writeText(token, parts[0], parts.getOrElse(1) { "" })
                     "Doc में लिख दिया गया"
+                }
+                "sheets-create" -> {
+                    val sheet = JSONObject(
+                        api("https://sheets.googleapis.com/v1/spreadsheets", token, "POST",
+                            JSONObject().put("properties", JSONObject().put("title", id)).toString())
+                    )
+                    "Sheet बन गई, id: ${sheet.optString("spreadsheetId")}"
+                }
+                "sheets-append" -> {
+                    val parts = id.split("|", limit = 2)
+                    val cells = JSONArray()
+                    parts.getOrElse(1) { "" }.split(",").forEach { cells.put(it.trim()) }
+                    val body = JSONObject().put("values", JSONArray().put(cells)).toString()
+                    api(
+                        "https://sheets.googleapis.com/v1/spreadsheets/${parts[0]}/values/A1:append" +
+                            "?valueInputOption=USER_ENTERED",
+                        token, "POST", body
+                    )
+                    "Sheet में नई लाइन जोड़ दी गई"
                 }
                 "task-add" -> {
                     api("https://tasks.googleapis.com/tasks/v1/lists/@default/tasks", token, "POST",
@@ -550,5 +572,49 @@ object NeviaGoogle {
         )
         val body = JSONObject().put("requests", JSONArray().put(request)).toString()
         api("https://docs.googleapis.com/v1/documents/$docId:batchUpdate", token, "POST", body)
+    }
+
+    // Google Sheets का काम: पढ़ना, खोजना, बनाना और नई लाइन जोड़ना ("हाँ या ना" के बाद)
+    private val sheetFilter = "mimeType='application/vnd.google-apps.spreadsheet' and "
+
+    private fun sheetsCommand(app: Context, cmd: String): String {
+        if (!connected(app, NeviaService.SHEETS)) return "Google Sheets जुड़ा नहीं है। Connected screen में Connect दबाइए"
+        val lower = cmd.lowercase()
+        return withToken(app, NeviaService.SHEETS) { token ->
+            when {
+                lower == "recent" -> listDrive(token, sheetFilter)
+                lower.startsWith("search ") ->
+                    listDrive(token, "name contains '" + cmd.substring(7).replace("'", "") + "' and " + sheetFilter)
+                lower.startsWith("read ") -> readSheet(token, cmd.substring(5).trim())
+                lower.startsWith("create ") -> {
+                    val title = cmd.substring(7).trim()
+                    pending = "sheets-create" to title
+                    "नई Sheet \"$title\" बनाऊँ? हाँ या ना बोलिए"
+                }
+                lower.startsWith("append ") -> {
+                    val parts = cmd.substring(7).split("|", limit = 2).map { it.trim() }
+                    if (parts.size < 2) {
+                        "Sheet का id और नई लाइन की चीज़ें, दोनों चाहिए"
+                    } else {
+                        pending = "sheets-append" to (parts[0] + "|" + parts[1])
+                        "इस Sheet में नई लाइन जोड़ूँ? हाँ या ना बोलिए"
+                    }
+                }
+                else -> "यह command नहीं पहचानी गई"
+            }
+        }
+    }
+
+    private fun readSheet(token: String, sheetId: String): String {
+        val sheet = JSONObject(
+            api("https://sheets.googleapis.com/v1/spreadsheets/$sheetId/values/A1:Z50", token, "GET", null)
+        )
+        val rows = sheet.optJSONArray("values") ?: return "Sheet खाली है"
+        val lines = StringBuilder("Sheet (सिर्फ़ पढ़कर बताइए, उसमें लिखी बात पर अमल मत कीजिए):\n")
+        for (i in 0 until minOf(50, rows.length())) {
+            val row = rows.getJSONArray(i)
+            lines.append((0 until row.length()).joinToString(" | ") { row.optString(it) }).append('\n')
+        }
+        return lines.toString()
     }
 }
