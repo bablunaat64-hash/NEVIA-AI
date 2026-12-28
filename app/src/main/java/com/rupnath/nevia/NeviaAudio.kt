@@ -6,10 +6,24 @@ import android.media.*
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
+
+// Live के mute buttons की हालत
+object NeviaMute {
+    var mic by mutableStateOf(false)
+    var speaker by mutableStateOf(false)
+
+    fun reset() {
+        mic = false
+        speaker = false
+    }
+}
 
 // Mic और आवाज़ की तेज़ी (0 से 1), orb इसी से धड़कता है
 object NeviaLevels {
@@ -60,21 +74,30 @@ class NeviaAudio(context: Context) {
     private var micThread: Thread? = null
     private var speakerThread: Thread? = null
 
+    // listen = false: सिर्फ़ आवाज़ सुनाई देगी, mic बिल्कुल नहीं खुलेगा
     @SuppressLint("MissingPermission")
-    fun start(onMic: (ByteArray) -> Unit, onSpeaking: (Boolean) -> Unit): Boolean {
+    fun start(
+        onMic: (ByteArray) -> Unit,
+        onSpeaking: (Boolean) -> Unit,
+        listen: Boolean = true
+    ): Boolean {
         stop()
-        val minIn = AudioRecord.getMinBufferSize(
-            16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-        )
-        if (minIn <= 0) return false
-        val mic = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000,
-            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(minIn, 6400)
-        )
-        if (mic.state != AudioRecord.STATE_INITIALIZED) {
-            mic.release()
-            return false
+        var mic: AudioRecord? = null
+        if (listen) {
+            val minIn = AudioRecord.getMinBufferSize(
+                16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+            )
+            if (minIn <= 0) return false
+            val opened = AudioRecord(
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(minIn, 6400)
+            )
+            if (opened.state != AudioRecord.STATE_INITIALIZED) {
+                opened.release()
+                return false
+            }
+            mic = opened
         }
         val minOut = AudioTrack.getMinBufferSize(
             24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -99,25 +122,35 @@ class NeviaAudio(context: Context) {
 
         recorder = mic
         track = out
-        if (AcousticEchoCanceler.isAvailable()) {
-            echo = AcousticEchoCanceler.create(mic.audioSessionId)?.apply { enabled = true }
-        }
-        if (NoiseSuppressor.isAvailable()) {
-            noise = NoiseSuppressor.create(mic.audioSessionId)?.apply { enabled = true }
+        mic?.let {
+            if (AcousticEchoCanceler.isAvailable()) {
+                echo = AcousticEchoCanceler.create(it.audioSessionId)?.apply { enabled = true }
+            }
+            if (NoiseSuppressor.isAvailable()) {
+                noise = NoiseSuppressor.create(it.audioSessionId)?.apply { enabled = true }
+            }
         }
         useSpeaker()
         running = true
-        mic.startRecording()
+        mic?.startRecording()
         out.play()
 
-        micThread = thread {
-            val buffer = ByteArray(1280)
-            while (running) {
-                val count = mic.read(buffer, 0, buffer.size)
-                if (count > 0) {
-                    NeviaLevels.mic = NeviaLevels.rms(buffer, count)
-                    onMic(buffer.copyOf(count))
-                } else if (count < 0) break
+        micThread = mic?.let { input ->
+            thread {
+                val buffer = ByteArray(1280)
+                while (running) {
+                    val count = input.read(buffer, 0, buffer.size)
+                    if (count > 0) {
+                        if (NeviaMute.mic) {
+                            // mute पर आपकी आवाज़ की जगह खामोशी जाती है
+                            NeviaLevels.mic = 0f
+                            onMic(ByteArray(count))
+                        } else {
+                            NeviaLevels.mic = NeviaLevels.rms(buffer, count)
+                            onMic(buffer.copyOf(count))
+                        }
+                    } else if (count < 0) break
+                }
             }
         }
         speakerThread = thread {
@@ -130,6 +163,8 @@ class NeviaAudio(context: Context) {
                         onSpeaking(true)
                     }
                     NeviaLevels.speak = NeviaLevels.rms(chunk, chunk.size)
+                    // speaker mute पर आवाज़ शून्य, बाकी सब चलता रहता है
+                    out.setVolume(if (NeviaMute.speaker) 0f else 1f)
                     out.write(chunk, 0, chunk.size)
                 } else if (speaking) {
                     speaking = false
@@ -175,7 +210,9 @@ class NeviaAudio(context: Context) {
 
     fun stop() {
         NeviaLevels.reset()
-        if (recorder == null) return
+        // Live रुकते ही mute अपने आप हट जाता है
+        NeviaMute.reset()
+        if (track == null) return
         running = false
         queue.clear()
         recorder?.stop()
@@ -189,6 +226,7 @@ class NeviaAudio(context: Context) {
         track?.release()
         echo = null
         noise = null
+        micThread = null
         recorder = null
         track = null
         if (Build.VERSION.SDK_INT >= 31) manager.clearCommunicationDevice()
