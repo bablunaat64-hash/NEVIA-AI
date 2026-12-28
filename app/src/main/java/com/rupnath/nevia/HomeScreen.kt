@@ -87,11 +87,32 @@ fun HomeScreen(onKey: () -> Unit) {
         }
     }
 
-    fun stopAll() {
+    // फ़ाइल का जवाब बोलते समय Live का mic रोकते हैं
+    var micHeld by remember { mutableStateOf(false) }
+    fun holdMic() {
+        if (NeviaOverlayService.liveOn && !NeviaMute.mic) {
+            NeviaMute.mic = true
+            micHeld = true
+        }
+    }
+    fun freeMic() {
+        if (micHeld) {
+            NeviaMute.mic = false
+            micHeld = false
+        }
+    }
+
+    // सिर्फ़ Home की आवाज़ और काम रोकता है, Live चलती रहती है
+    fun stopSpeaking() {
         turn++
-        NeviaOverlayService.finishLive()
         NeviaVoice.stop()
         state = NeviaState.Idle
+        freeMic()
+    }
+
+    fun stopAll() {
+        stopSpeaking()
+        NeviaOverlayService.finishLive()
         NeviaOrbView.liveState = 0
     }
 
@@ -108,10 +129,25 @@ fun HomeScreen(onKey: () -> Unit) {
         NeviaOverlayService.start(context)
     }
 
+    // mic की permission माँगते समय लिखा हुआ सवाल यहाँ रुकता है
+    var waitingText by remember { mutableStateOf<String?>(null) }
+
     val permission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startLive() else toast("Mic की permission के बिना सुन नहीं सकती")
+        val typed = waitingText
+        waitingText = null
+        when {
+            !granted -> {
+                if (typed != null) input = typed
+                toast("Mic की permission के बिना सुन नहीं सकती")
+            }
+            typed != null -> {
+                reply = ""
+                NeviaOverlayService.sendChat(context, typed)
+            }
+            else -> startLive()
+        }
     }
 
     // फ़ोटो, फ़ाइल या कैमरे से आई चीज़ यहाँ लगती है
@@ -147,10 +183,16 @@ fun HomeScreen(onKey: () -> Unit) {
             // links सिर्फ़ दिखाने हैं, बोलने नहीं
             answer.substringBefore("\n\nSources:"),
             onStart = { if (id == turn) state = NeviaState.Speaking },
-            onDone = { if (id == turn) state = NeviaState.Idle },
+            onDone = {
+                if (id == turn) {
+                    state = NeviaState.Idle
+                    freeMic()
+                }
+            },
             onError = {
                 if (id == turn) {
                     state = NeviaState.Idle
+                    freeMic()
                     toast(it)
                 }
             }
@@ -165,7 +207,7 @@ fun HomeScreen(onKey: () -> Unit) {
             question = "इस फ़ाइल में क्या है? आसान भाषा में बताइए।"
         }
         input = ""
-        stopAll()
+        stopSpeaking()
         val id = turn
 
         // Tavily key यहीं save होती है, Gemini को कभी नहीं जाती
@@ -190,17 +232,25 @@ fun HomeScreen(onKey: () -> Unit) {
         }
 
         val key = NeviaKey.load(context)
-        // फ़ाइल लगी हो तो सवाल फ़ाइल के बारे में है, phone command नहीं
-        val done = if (file == null) NeviaActions.run(context, question) else null
-        if (done != null) {
-            reply = done
-            if (key != null) say(key, done, id)
-            return
-        }
         if (key == null) {
-            onKey()
+            // बिना key के सिर्फ़ phone command चल सकती है
+            val done = if (file == null) NeviaActions.run(context, question) else null
+            if (done != null) reply = done else onKey()
             return
         }
+        // लिखा हुआ सवाल पूरी Live को जाता है
+        if (file == null) {
+            reply = ""
+            if (NeviaOverlayService.liveOn || hasMicPermission(context)) {
+                NeviaOverlayService.sendChat(context, question)
+            } else {
+                waitingText = question
+                permission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            return
+        }
+        // फ़ोटो या फ़ाइल वाला सवाल पुराने तरीके से
+        holdMic()
         state = NeviaState.Thinking
         reply = "सोच रही हूँ..."
         NeviaBrain.ask(
@@ -211,6 +261,7 @@ fun HomeScreen(onKey: () -> Unit) {
                 if (id == turn) {
                     reply = it
                     state = NeviaState.Error
+                    freeMic()
                 }
             },
             searchKey = NeviaKey.load(context, "tavily"),
@@ -252,13 +303,14 @@ fun HomeScreen(onKey: () -> Unit) {
         }
     }
 
-    // दूसरी screen पर भी Live चालू; Chat और Voice का अपना mic/आवाज़ है, वहाँ बंद
+    // दूसरी screen और Chat पर भी Live चालू; Voice screen की अपनी आवाज़ है, वहाँ बंद
     val away = showFiles || showCreate || showImage || showChat ||
         showNotes || showVoice || showPerms || showAdvPerms || showYaadein || showAssistant || showBrowser
     LaunchedEffect(away, showChat, showVoice) {
         if (away) {
             NeviaCamera.close()
-            if (!NeviaOverlayService.liveOn || showChat || showVoice) stopAll()
+            if (!NeviaOverlayService.liveOn || showVoice) stopAll()
+            else if (showChat) stopSpeaking()
         }
     }
 
@@ -285,8 +337,8 @@ fun HomeScreen(onKey: () -> Unit) {
             if (!typing) {
                 NeviaNavBar(
                     onMic = {
-                        // Chat का अपना mic है, इसलिए Live के लिए Home पर आते हैं
-                        showChat = false
+                        // Stop दबाने पर यहीं रहते हैं, Live शुरू करनी हो तो Home पर
+                        if (!NeviaOverlayService.liveOn) showChat = false
                         tapMic()
                     },
                     liveOn = liveOn,
@@ -409,8 +461,8 @@ fun HomeScreen(onKey: () -> Unit) {
                     { attachOpen = true },
                     { send() },
                     onMic = {
-                        if (NeviaOverlayService.liveOn) reply = ""
-                        stopAll()
+                        if (NeviaOverlayService.liveOn) toast("Live सुन रही है, सीधे बोलिए")
+                        else stopSpeaking()
                     }
                 )
             }
