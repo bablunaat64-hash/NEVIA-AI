@@ -6,7 +6,6 @@ import android.media.*
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -48,85 +47,7 @@ object NeviaLevels {
     fun isExecuting(): Boolean = System.currentTimeMillis() < executingUntil
 }
 
-// "सिर्फ़ मेरी आवाज़": आवाज़ मिले तभी Live तक जाती है, वरना खामोशी
-private class VoiceGate(private val context: Context) {
-    private val prefs = context.getSharedPreferences("nevia_voiceid", Context.MODE_PRIVATE)
-    private val before = ArrayDeque<ByteArray>()
-    private val held = ByteArrayOutputStream()
-    private var talking = false
-    private var open = false
-    private var voiced = 0
-    private var quiet = 0
-
-    fun feed(chunk: ByteArray, send: (ByteArray) -> Unit) {
-        if (!prefs.getBoolean("only_me", false) || !NeviaSpeaker.hasProfile(context)) {
-            reset()
-            send(chunk)
-            return
-        }
-        val loud = NeviaLevels.rms(chunk, chunk.size) > 0.05f
-        if (!talking) {
-            if (!loud) {
-                // बोलने से ठीक पहले का थोड़ा हिस्सा संभाल कर रखो
-                before.addLast(chunk)
-                if (before.size > 8) before.removeFirst()
-                send(ByteArray(chunk.size))
-                return
-            }
-            talking = true
-            before.forEach { held.write(it) }
-            before.clear()
-        }
-        if (loud) {
-            voiced++
-            quiet = 0
-        } else {
-            quiet++
-        }
-        held.write(chunk)
-        val ended = quiet >= 20
-
-        if (open) {
-            send(chunk)
-            // लगातार आवाज़ में हर 3 सेकंड पर दोबारा जाँच
-            if (held.size() >= 96000) {
-                open = matches()
-                held.reset()
-                voiced = 0
-            }
-        } else {
-            val check = (loud && (voiced == 30 || voiced == 55)) ||
-                (ended && voiced >= 13)
-            if (check && matches()) {
-                open = true
-                send(held.toByteArray())
-                held.reset()
-            } else {
-                send(ByteArray(chunk.size))
-                // लंबी अनजान आवाज़ (जैसे TV) छोड़कर नए सिरे से सुनो
-                if (held.size() >= 128000) reset()
-            }
-        }
-        if (ended) reset()
-    }
-
-    private fun matches(): Boolean {
-        val score = NeviaSpeaker.scorePcm(context, held.toByteArray()) ?: return false
-        return score >= 0.45f
-    }
-
-    private fun reset() {
-        before.clear()
-        held.reset()
-        talking = false
-        open = false
-        voiced = 0
-        quiet = 0
-    }
-}
-
 class NeviaAudio(context: Context) {
-    private val app = context.applicationContext
     private val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val queue = LinkedBlockingQueue<ByteArray>()
 
@@ -149,8 +70,7 @@ class NeviaAudio(context: Context) {
         val mic = AudioRecord(
             MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-            // जाँच के समय आवाज़ न कटे, इसलिए बड़ा buffer
-            maxOf(minIn, 64000)
+            maxOf(minIn, 6400)
         )
         if (mic.state != AudioRecord.STATE_INITIALIZED) {
             mic.release()
@@ -192,12 +112,11 @@ class NeviaAudio(context: Context) {
 
         micThread = thread {
             val buffer = ByteArray(1280)
-            val gate = VoiceGate(app)
             while (running) {
                 val count = mic.read(buffer, 0, buffer.size)
                 if (count > 0) {
                     NeviaLevels.mic = NeviaLevels.rms(buffer, count)
-                    gate.feed(buffer.copyOf(count), onMic)
+                    onMic(buffer.copyOf(count))
                 } else if (count < 0) break
             }
         }
