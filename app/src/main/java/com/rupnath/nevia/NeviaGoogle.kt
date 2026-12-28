@@ -33,7 +33,7 @@ enum class NeviaService(
     val scope: String,
     val ready: Boolean
 ) {
-    GMAIL("Gmail", "Email management", "com.google.android.gm", "gmail.modify", false),
+    GMAIL("Gmail", "Email management", "com.google.android.gm", "gmail.modify", true),
     DRIVE("Google Drive", "Cloud file management", "com.google.android.apps.docs", "drive", false),
     CALENDAR("Google Calendar", "Meetings and events", "com.google.android.calendar", "calendar.readonly", true),
     CONTACTS("Google Contacts", "Contact management", "com.google.android.contacts", "contacts", false),
