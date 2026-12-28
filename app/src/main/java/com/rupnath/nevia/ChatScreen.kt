@@ -5,7 +5,9 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +26,10 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -47,6 +53,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.json.JSONArray
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private data class ChatMsg(val fromUser: Boolean, val text: String, val photo: String = "")
 
@@ -115,6 +124,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
     var voiceTurn by remember { mutableStateOf(0) }
     // पूरी स्क्रीन पर खुली फ़ोटो (Base64), null = कुछ नहीं खुला
     var fullPhoto by remember { mutableStateOf<String?>(null) }
+    var showHistory by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(Unit) {
@@ -246,6 +256,15 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
         startAsk(question, key, file)
     }
 
+    // History खुली हो तो chat की जगह वही दिखती है
+    if (showHistory) {
+        HistoryScreen(onClose = {
+            showHistory = false
+            messages = readChat(context)
+        })
+        return
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -267,14 +286,9 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                 fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.weight(1f)
             )
-            RoundButton(Icons.Rounded.Delete, "बातचीत मिटाएँ") {
+            RoundButton(Icons.Rounded.History, "पुरानी चैट") {
                 stopVoice()
-                NeviaBrain.forget()
-                messages = emptyList()
-                pending = null
-                streaming = null
-                thinking = false
-                errorText = ""
+                showHistory = true
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -509,6 +523,202 @@ private fun ChatItem(
                     Icons.Rounded.ContentCopy, "कॉपी करें",
                     tint = SoftText, modifier = Modifier.size(18.dp)
                 )
+            }
+        }
+    }
+}
+
+// पुरानी चैट की list, और चुनी हुई चैट सिर्फ़ पढ़ने के लिए
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HistoryScreen(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var sessions by remember { mutableStateOf(NeviaBrain.sessions(context)) }
+    var openId by remember { mutableStateOf<Long?>(null) }
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<Long>()) }
+    var toDelete by remember { mutableStateOf<Set<Long>?>(null) }
+    var newName by remember { mutableStateOf<String?>(null) }
+    var fullPhoto by remember { mutableStateOf<String?>(null) }
+    val open = sessions.firstOrNull { it.id == openId }
+
+    fun back() {
+        when {
+            open != null -> openId = null
+            selecting -> {
+                selecting = false
+                selected = emptySet()
+            }
+            else -> onClose()
+        }
+    }
+    BackHandler { back() }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .neviaBackground()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "वापस") { back() }
+            Spacer(Modifier.width(14.dp))
+            Text(
+                open?.name ?: if (selecting) "${selected.size} चुनी" else "History",
+                color = Plum,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+            if (open != null) {
+                RoundButton(Icons.Rounded.Edit, "नाम बदलें") { newName = open.name }
+                Spacer(Modifier.width(8.dp))
+                RoundButton(Icons.Rounded.Delete, "चैट मिटाएँ") { toDelete = setOf(open.id) }
+            } else if (selecting && selected.isNotEmpty()) {
+                RoundButton(Icons.Rounded.Delete, "चुनी हुई मिटाएँ") { toDelete = selected }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        if (open != null) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(open.messages) { (role, text, photo) ->
+                    ChatItem(
+                        m = ChatMsg(role == "user", text, photo),
+                        done = true,
+                        onCopy = { clipboard.setText(AnnotatedString(text)) },
+                        onPhoto = { fullPhoto = photo }
+                    )
+                }
+            }
+        } else if (sessions.isEmpty()) {
+            Text("अभी कोई पुरानी चैट नहीं है", color = SoftText, fontSize = 14.sp)
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(sessions) { s ->
+                    fun toggle() {
+                        selected = if (s.id in selected) selected - s.id else selected + s.id
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .glass(20)
+                            .combinedClickable(
+                                onClick = { if (selecting) toggle() else openId = s.id },
+                                onLongClick = {
+                                    selecting = true
+                                    selected = selected + s.id
+                                }
+                            )
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (selecting) {
+                            Checkbox(
+                                checked = s.id in selected,
+                                onCheckedChange = { toggle() },
+                                colors = CheckboxDefaults.colors(checkedColor = DeepPink)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Column {
+                            Text(s.name, color = Plum, fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(
+                                SimpleDateFormat("d MMM, h:mm a", Locale.getDefault())
+                                    .format(Date(s.time)),
+                                color = SoftText, fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // मिटाने से पहले एक बार पूछते हैं
+    toDelete?.let { ids ->
+        Dialog(onDismissRequest = { toDelete = null }) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(Color.White).padding(20.dp)
+            ) {
+                Text("पक्का मिटाएँ?", color = Plum, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Text("नहीं", color = SoftText, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { toDelete = null }.padding(14.dp))
+                    Text("मिटाएँ", color = Color(0xFFC62828), fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            NeviaBrain.delete(context, ids)
+                            sessions = NeviaBrain.sessions(context)
+                            toDelete = null
+                            openId = null
+                            selecting = false
+                            selected = emptySet()
+                        }.padding(14.dp))
+                }
+            }
+        }
+    }
+
+    newName?.let { name ->
+        Dialog(onDismissRequest = { newName = null }) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(Color.White).padding(20.dp)
+            ) {
+                Text("नया नाम", color = SoftText, fontSize = 12.sp)
+                BasicTextField(
+                    value = name,
+                    onValueChange = { newName = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = Plum, fontSize = 18.sp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Text("रद्द", color = SoftText, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { newName = null }.padding(14.dp))
+                    Text("सेव करें", color = DeepPink, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            openId?.let { NeviaBrain.rename(context, it, name) }
+                            sessions = NeviaBrain.sessions(context)
+                            newName = null
+                        }.padding(14.dp))
+                }
+            }
+        }
+    }
+
+    // पुरानी चैट की फ़ोटो पूरी स्क्रीन पर
+    fullPhoto?.let { data ->
+        val full = remember(data) { decodeImage(data, 2048) }
+        Dialog(
+            onDismissRequest = { fullPhoto = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black).clickable { fullPhoto = null },
+                contentAlignment = Alignment.Center
+            ) {
+                if (full != null) {
+                    Image(
+                        bitmap = full,
+                        contentDescription = "फ़ोटो",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text("फ़ोटो नहीं खुली", color = Color.White, fontSize = 15.sp)
+                }
             }
         }
     }
