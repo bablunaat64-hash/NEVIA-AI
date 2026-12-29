@@ -48,24 +48,31 @@ object NeviaCode {
     private var tts: TextToSpeech? = null
     private var player: MediaPlayer? = null
 
-    // समय वाला lock हुआ
+    // समय वाला lock हुआ: निशान लगाओ कि यह टाइमर का lock है
     fun markTimed(context: Context) {
         clear(context)
+        prefs(context).edit().putBoolean("timed", true).apply()
     }
 
-    // सीधा "लॉक करो"
+    // सीधा "लॉक करो" (आवाज़ से): यह टाइमर वाला lock नहीं है
     fun lock(context: Context): String {
         // लॉक फ़ोन पर दोबारा "लॉक करो" से कोशिशें वापस नहीं मिलेंगी
         if (!locked(context)) clear(context)
+        prefs(context).edit().putBoolean("timed", false).apply()
         return NeviaUnlock.lock(context).message
     }
 
-    // "अनलॉक करो": हर बार कोड पूछेंगे
+    // "अनलॉक करो"
     fun unlock(context: Context, onDone: (String) -> Unit) {
         if (!locked(context)) {
             clear(context)
             return onDone("फ़ोन पहले से खुला है")
         }
+        // सीधे lock वाला फ़ोन: सीक्रेट कोड नहीं माँगना, सीधे PIN/Pattern से खोलना
+        if (!timed(context)) {
+            return open(context, onDone)
+        }
+        // टाइमर वाला lock: हर बार कोड पूछेंगे
         // कोड सेव ही न हो तो आवाज़ से नहीं खुलेगा
         if (saved(context).isEmpty()) {
             clear(context)
@@ -80,6 +87,8 @@ object NeviaCode {
 
     // क्या अभी सिर्फ़ कोड का इंतज़ार है
     fun waiting(context: Context): Boolean {
+        // फ़ोन खुला है तो टाइमर वाला निशान भी हटाओ
+        if (!locked(context) && timed(context)) clear(context)
         if (!prefs(context).getBoolean("waiting", false)) return false
         if (locked(context)) return true
         // PIN या fingerprint से खुल गया
@@ -193,10 +202,13 @@ object NeviaCode {
     private fun clear(context: Context) {
         prefs(context).edit()
             .putBoolean("waiting", false)
+            .putBoolean("timed", false)
             .putInt("wrong", 0)
             .putInt("turn", 0)
             .apply()
     }
+
+    private fun timed(context: Context) = prefs(context).getBoolean("timed", false)
 
     private fun wrong(context: Context) = prefs(context).getInt("wrong", 0)
 
