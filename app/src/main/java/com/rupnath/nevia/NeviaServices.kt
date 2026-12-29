@@ -406,6 +406,35 @@ class NeviaAccessibilityService : AccessibilityService() {
 
     fun tapAt(x: Int, y: Int): Boolean = tap(x.toFloat(), y.toFloat())
 
+    // खुली तस्वीर पर डाउनलोड बटन दबाओ (बटन पर लिखा नहीं होता, इसलिए छिपे हुए नाम से ढूँढते हैं)
+    fun downloadPicture(onDone: (NeviaResult) -> Unit) {
+        try {
+            val words = Regex("(?i)download|save|डाउनलोड|सेव")
+            val button = all().firstOrNull {
+                it.isVisibleToUser && (it.isClickable || it.parent?.isClickable == true) &&
+                    (words.containsMatchIn(it.contentDescription?.toString().orEmpty()) ||
+                        words.containsMatchIn(it.viewIdResourceName.orEmpty()) ||
+                        words.containsMatchIn(it.text?.toString().orEmpty()))
+            }
+            if (button == null) {
+                onDone(NeviaResult(false, "डाउनलोड का बटन नहीं मिला। पहले तस्वीर पूरी खोलिए"))
+                return
+            }
+            val target = if (button.isClickable) button else button.parent
+            if (target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) {
+                val spot = Rect()
+                button.getBoundsInScreen(spot)
+                if (!tap(spot.exactCenterX(), spot.exactCenterY())) {
+                    onDone(NeviaResult(false, "डाउनलोड बटन दब नहीं पाया"))
+                    return
+                }
+            }
+            later(1500) { onDone(NeviaResult(true, "डाउनलोड का बटन दबा दिया")) }
+        } catch (e: Exception) {
+            onDone(NeviaResult(false, "डाउनलोड नहीं हो पाया"))
+        }
+    }
+
     fun scroll(down: Boolean, onDone: (NeviaResult) -> Unit) {
         try {
             val screen = snapshot()
