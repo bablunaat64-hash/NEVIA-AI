@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -18,6 +19,7 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -25,12 +27,33 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.*
 
-private val purple = Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8)))
-private val blue = Color(0xFF4C6BFF)
+private val royal = Color(0xFF5731D9)
+private val navy = Color(0xFF1B1C6B)
+private val periwinkle = Color(0xFF695DE4)
+private val violet = Color(0xFF906CEB)
+private val pink = Color(0xFFC575F0)
+private val cyan = Color(0xFF5A99F2)
+private val purple = Brush.verticalGradient(listOf(violet, royal))
 
-// गहरा lavender background, कोनों की चमक और लहरें
+// Home का frosted glass: हल्की सतह, पतली सफ़ेद किनारी, बैंगनी छाया
+fun Modifier.homeGlass(radius: Int): Modifier {
+    val shape = RoundedCornerShape(radius.dp)
+    return this
+        .shadow(10.dp, shape, clip = false, ambientColor = royal, spotColor = royal)
+        .clip(shape)
+        .background(
+            Brush.linearGradient(listOf(Color(0xFFFAF9FF), Color(0xFFE4DFFB), Color(0xFFD9D2F8)))
+        )
+        .border(1.5.dp, Brush.linearGradient(listOf(Color.White, Color(0x99FFFFFF), Color(0xFFC6B7F4))), shape)
+}
+
+// lavender background, कोनों की चमक और लहरें
 fun Modifier.neviaBackground(): Modifier = this
-    .background(Brush.verticalGradient(listOf(LightPink, SoftPink, LightPink, SoftPink)))
+    .background(
+        Brush.verticalGradient(
+            listOf(Color(0xFFD4CFF7), Color(0xFFE6E2FB), Color(0xFFC6B7F4), Color(0xFFD4CFF7))
+        )
+    )
     .drawBehind {
         fun glow(x: Float, y: Float, color: Color) {
             val center = Offset(size.width * x, size.height * y)
@@ -57,25 +80,36 @@ fun Modifier.neviaBackground(): Modifier = this
                 close()
             }
             drawPath(path, Brush.horizontalGradient(colors))
+            drawPath(path, Color.White.copy(alpha = 0.55f), style = Stroke(1.dp.toPx()))
         }
-        glow(0f, 0f, DeepPink.copy(alpha = 0.3f))
-        glow(1f, 1f, DeepPink.copy(alpha = 0.35f))
-        glow(0f, 0.55f, blue.copy(alpha = 0.25f))
-        wave(0.29f, listOf(Color.Transparent, DeepPink.copy(alpha = 0.22f)))
-        wave(0.47f, listOf(blue.copy(alpha = 0.3f), NeonPink.copy(alpha = 0.35f)))
+        glow(0f, 0f, violet.copy(alpha = 0.4f))
+        glow(1f, 1f, royal.copy(alpha = 0.3f))
+        glow(0f, 0.55f, cyan.copy(alpha = 0.3f))
+        glow(1f, 0.4f, pink.copy(alpha = 0.3f))
+        wave(0.29f, listOf(Color.White.copy(alpha = 0.3f), violet.copy(alpha = 0.3f)))
+        wave(0.47f, listOf(periwinkle.copy(alpha = 0.3f), pink.copy(alpha = 0.4f)))
+        wave(0.78f, listOf(violet.copy(alpha = 0.25f), Color.White.copy(alpha = 0.4f)))
     }
+
+@Composable
+private fun GlassButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(50.dp).homeGlass(25).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, label, tint = royal, modifier = Modifier.size(28.dp)) }
+}
 
 @Composable
 fun HomeHeader(onMenu: () -> Unit, onBell: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RoundButton(Icons.Rounded.Menu, "Gemini key", onMenu)
+        GlassButton(Icons.Rounded.Menu, "Gemini key", onMenu)
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 "NEVIA",
                 style = TextStyle(brush = purple, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold),
                 modifier = Modifier.drawBehind {
                     drawArc(
-                        Brush.horizontalGradient(listOf(DeepPink, NeonPink)),
+                        Brush.horizontalGradient(listOf(royal, pink)),
                         startAngle = 250f, sweepAngle = 130f, useCenter = false,
                         topLeft = Offset(size.width * 0.52f, 0f),
                         size = size.copy(width = size.width * 0.56f, height = size.height * 0.8f),
@@ -92,15 +126,15 @@ fun HomeHeader(onMenu: () -> Unit, onBell: () -> Unit) {
                         quadraticBezierTo(x, y, x, y - s)
                         close()
                     }
-                    drawPath(star, DeepPink)
+                    drawPath(star, royal)
                 }
             )
             Text(
                 "Your Intelligent Phone Companion",
-                color = Plum, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                color = navy, fontSize = 11.sp, fontWeight = FontWeight.Bold
             )
         }
-        RoundButton(Icons.Rounded.Notifications, "Notifications", onBell)
+        GlassButton(Icons.Rounded.Notifications, "Notifications", onBell)
     }
 }
 
@@ -112,11 +146,11 @@ fun HomeGreeting() {
         else -> "Good evening,"
     }
     Spacer(Modifier.height(10.dp))
-    Text(greeting, color = Plum, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-    Text("Boss", color = Plum, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
+    Text(greeting, color = navy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    Text("Boss", color = navy, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
     Box(
         Modifier.width(100.dp).height(4.dp).rotate(-4f)
-            .background(Brush.horizontalGradient(listOf(NeonPink, DeepPink)), CircleShape)
+            .background(Brush.horizontalGradient(listOf(pink, royal)), CircleShape)
     )
 }
 
@@ -136,14 +170,14 @@ fun MenuRow(onClick: (String) -> Unit) {
         items(menu) { item ->
             Row(
                 Modifier.fillParentMaxWidth(0.31f).height(52.dp)
-                    .glass(24).clickable { onClick(item.label) },
+                    .homeGlass(24).clickable { onClick(item.label) },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(item.icon, null, tint = DeepPink, modifier = Modifier.size(24.dp))
+                Icon(item.icon, null, tint = royal, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    item.label, color = Plum, fontSize = 13.sp,
+                    item.label, color = navy, fontSize = 13.sp,
                     fontWeight = FontWeight.Bold, maxLines = 1
                 )
             }
@@ -191,7 +225,7 @@ fun ChatBar(
     }
 
     Row(
-        Modifier.fillMaxWidth().height(58.dp).glass(29).padding(horizontal = 7.dp),
+        Modifier.fillMaxWidth().height(58.dp).homeGlass(29).padding(horizontal = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // + (Add) असली vector icon, हल्के lavender गोल बटन में
@@ -199,16 +233,16 @@ fun ChatBar(
             Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF))))
-                .border(1.5.dp, CardBorder, CircleShape)
+                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD4CFF7))))
+                .border(1.5.dp, Color.White, CircleShape)
                 .clickable(onClick = onAttach),
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Rounded.Add, "फ़ाइल जोड़ें", tint = DeepPink) }
+        ) { Icon(Icons.Rounded.Add, "फ़ाइल जोड़ें", tint = royal) }
         BasicTextField(
             value = input,
             onValueChange = onChange,
             singleLine = true,
-            textStyle = TextStyle(color = Plum, fontSize = 15.sp),
+            textStyle = TextStyle(color = navy, fontSize = 15.sp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { onSend() }),
             modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
@@ -225,7 +259,7 @@ fun ChatBar(
                 listening = true
             },
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Rounded.Mic, "बोलें", tint = DeepPink, modifier = Modifier.size(22.dp)) }
+        ) { Icon(Icons.Rounded.Mic, "बोलें", tint = royal, modifier = Modifier.size(22.dp)) }
         Spacer(Modifier.width(4.dp))
         Box(
             Modifier.size(46.dp).clip(CircleShape).background(purple).clickable(onClick = onSend),
