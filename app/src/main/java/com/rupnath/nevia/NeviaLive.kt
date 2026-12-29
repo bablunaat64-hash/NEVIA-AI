@@ -1,6 +1,8 @@
 package com.rupnath.nevia
 
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -126,6 +128,7 @@ class NeviaLive(
         HologramState.emoji = ""
         turnDone = false
         // live बंद तो कैमरा भी बंद
+        NeviaVoiceNote.cancel()
         NeviaCamera.onFrame = null
         NeviaCamera.close()
         val old = socket
@@ -232,6 +235,10 @@ class NeviaLive(
             "with everything they asked for. If they leave choices to you, do not ask " +
             "questions. After the call, say only a very short ok. " +
             "To change a website that already exists, tell the user to type it in Create. " +
+            "Only when the user asks to send a voice note in their own voice, call " +
+            "voice_note with 'record' without speaking first; a beep tells them to talk. " +
+            "After its result, use hands to pick the chat the user named in WhatsApp and " +
+            "send it. If the chat is unclear, ask. Say it is sent only if the screen shows it. " +
             "You are an AI, never claim to be human. " +
             "You can see through the phone camera inside this app. " +
             "When the user asks to open the camera, or to look at something, call camera. " +
@@ -433,12 +440,19 @@ class NeviaLive(
             "command",
             NeviaHands.HINT
         )
+        val voiceNote = function(
+            "voice_note",
+            "Records the user's own voice and opens WhatsApp to share it",
+            "action",
+            "Exactly: 'record'"
+        )
         return JSONArray().put(
             JSONObject().put(
                 "functionDeclarations",
                 JSONArray().put(phone).put(search).put(camera).put(create)
                     .put(screenStep).put(screenTask).put(scene).put(laugh)
                     .put(calendar).put(google).put(outside).put(video).put(hands)
+                    .put(voiceNote)
             )
         )
     }
@@ -566,7 +580,8 @@ class NeviaLive(
             // लॉक फ़ोन पर ऐप, कैमरा और screen के काम बंद
             val needsUnlock = name == "camera" || name == "create_website" ||
                 name == "screen_step" || name == "screen_task" || name == "calendar" ||
-                name == "google" || name == "outside" || name == "video" || name == "hands"
+                name == "google" || name == "outside" || name == "video" || name == "hands" ||
+                name == "voice_note"
             if (needsUnlock && !NeviaCode.allowed(context, name)) {
                 respond(ws, call, LOCKED_LINE)
                 continue
@@ -596,6 +611,7 @@ class NeviaLive(
                 "calendar" -> NeviaGoogle.calendar(context, args?.optString("when").orEmpty()) {
                     if (ws === socket) respond(ws, call, it)
                 }
+                "voice_note" -> voiceNote(ws, call)
                 "camera" -> camera(ws, call, args?.optString("action").orEmpty())
                 "create_website" -> createWebsite(ws, call, args?.optString("request").orEmpty())
                 "screen_step" -> agent(ws, call, args?.optString("goal").orEmpty(), NeviaMode.STEP)
@@ -624,6 +640,24 @@ class NeviaLive(
                     ?: "यह command नहीं पहचानी गई, काम नहीं हुआ"
             )
         }
+    }
+
+    // beep के बाद user की आवाज़ record होती है
+    private fun voiceNote(ws: WebSocket, call: JSONObject) {
+        if (!listening) {
+            respond(ws, call, "Voice note के लिए Live आवाज़ चालू करनी होगी")
+            return
+        }
+        ToneGenerator(AudioManager.STREAM_MUSIC, 80).let { tone ->
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 200)
+            main.postDelayed({ tone.release() }, 500)
+        }
+        // beep खुद record न हो
+        main.postDelayed({
+            if (ws === socket) {
+                NeviaVoiceNote.start(context) { if (ws === socket) respond(ws, call, it) }
+            }
+        }, 600)
     }
 
     // NEVIA "ठीक है" बोल ले, फिर Create खुलता है
@@ -741,6 +775,12 @@ class NeviaLive(
 
     private fun sendAudio(ws: WebSocket, chunk: ByteArray) {
         if (ws !== socket || ws.queueSize() > 600_000) return
+        // voice note record हो रहा हो तो आवाज़ AI को नहीं जाती
+        if (NeviaVoiceNote.recording) {
+            NeviaWake.keepAwake()
+            NeviaVoiceNote.feed(chunk)
+            return
+        }
         // ऐप की अपनी आवाज़ कोड न मानी जाए, इसलिए तब खाली आवाज़ भेजते हैं
         val data = if (appSpeaking()) ByteArray(chunk.size) else chunk
         sendMedia(ws, "audio", data, "audio/pcm;rate=16000")
