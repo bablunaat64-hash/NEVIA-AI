@@ -313,15 +313,17 @@ class NeviaAccessibilityService : AccessibilityService() {
     private fun bottom(node: AccessibilityNodeInfo): Int =
         Rect().also { node.getBoundsInScreen(it) }.bottom
 
-    // cursor वाला box, नहीं तो सबसे नीचे वाला
+    // cursor वाला box; नहीं तो स्क्रीन के नीचे वाला box (साइड मेन्यू जैसे ऊपरी हिस्से छोड़कर)
     private fun findInput(): AccessibilityNodeInfo? {
         val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (focused != null && focused.isEditable && !focused.isPassword) return focused
-        return all().filter { it.isEditable && it.isVisibleToUser && !it.isPassword }
-            .maxByOrNull { bottom(it) }
+        val half = resources.displayMetrics.heightPixels / 2
+        val boxes = all().filter { it.isEditable && it.isVisibleToUser && !it.isPassword }
+        return boxes.filter { bottom(it) > half }.maxByOrNull { bottom(it) }
+            ?: boxes.maxByOrNull { bottom(it) }
     }
 
-    // "Ask ChatGPT", "Message" जैसा लिखा हुआ, screen के निचले हिस्से में
+    // "Ask ChatGPT", "Reply to ChatGPT", "Message" जैसा लिखा हुआ, screen के निचले हिस्से में
     private fun findHint(): AccessibilityNodeInfo? {
         val words = Regex("(?i)^(ask\\b|message\\b|type a|enter a prompt|reply to|कुछ भी पूछ|मैसेज लिख)")
         val half = resources.displayMetrics.heightPixels / 2
@@ -341,8 +343,12 @@ class NeviaAccessibilityService : AccessibilityService() {
                 onDone(NeviaResult(true, "लिख दिया"))
                 return@later
             }
-            // कुछ app सीधे लिखना नहीं मानतीं, तब paste करते हैं
-            val target = findInput() ?: box
+            // कुछ app सीधे लिखना नहीं मानतीं, तब उसी box में paste करते हैं
+            val target = box.takeIf { it.refresh() } ?: findInput()
+            if (target == null) {
+                onDone(NeviaResult(false, "लिखने की जगह नहीं मिली"))
+                return@later
+            }
             target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
             val old = Bundle()
             old.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
@@ -364,6 +370,37 @@ class NeviaAccessibilityService : AccessibilityService() {
     private fun written(box: AccessibilityNodeInfo, text: String): Boolean {
         val now = if (box.refresh()) box else findInput() ?: return false
         return now.text?.toString()?.contains(text.trim()) == true
+    }
+
+    // लिखा हुआ prompt भेजो: स्क्रीन के नीचे वाला Send / Submit बटन दबाओ
+    fun sendText(onDone: (NeviaResult) -> Unit) {
+        try {
+            val words = Regex("(?i)^(send|submit)\\b|भेज|send|submit")
+            val half = resources.displayMetrics.heightPixels / 2
+            val button = all().filter {
+                it.isVisibleToUser && bottom(it) > half &&
+                    (it.isClickable || it.parent?.isClickable == true) &&
+                    (words.containsMatchIn(ownText(it)) ||
+                        words.containsMatchIn(it.viewIdResourceName.orEmpty()))
+            }.maxByOrNull { bottom(it) }
+            if (button == null) {
+                onDone(NeviaResult(false, "भेजने का बटन नहीं मिला"))
+                return
+            }
+            val target = if (button.isClickable) button else button.parent
+            val pressed = target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            if (!pressed) {
+                val spot = Rect()
+                button.getBoundsInScreen(spot)
+                if (!tap(spot.exactCenterX(), spot.exactCenterY())) {
+                    onDone(NeviaResult(false, "भेजने का बटन दब नहीं पाया"))
+                    return
+                }
+            }
+            later(1200) { onDone(NeviaResult(true, "भेज दिया")) }
+        } catch (e: Exception) {
+            onDone(NeviaResult(false, "भेजा नहीं जा सका"))
+        }
     }
 
     // ---------- तस्वीर से पहचान ----------
