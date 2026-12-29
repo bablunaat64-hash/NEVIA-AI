@@ -236,9 +236,11 @@ class NeviaLive(
             "questions. After the call, say only a very short ok. " +
             "To change a website that already exists, tell the user to type it in Create. " +
             "Only when the user asks to send a voice note in their own voice, call " +
-            "voice_note with 'record' without speaking first; a beep tells them to talk. " +
-            "After its result, use hands to pick the chat the user named in WhatsApp and " +
-            "send it. If the chat is unclear, ask. Say it is sent only if the screen shows it. " +
+            "voice_note with the receiver's name without speaking first; a beep tells them to talk. " +
+            "If its result lists several contacts, ask which one, then call it again with that " +
+            "full name. After recording, follow the result exactly: WhatsApp is already open, " +
+            "so do not open it again and never tap the mic button. Tap send only once. " +
+            "Say it is sent only if the screen shows it. " +
             "You are an AI, never claim to be human. " +
             "You can see through the phone camera inside this app. " +
             "When the user asks to open the camera, or to look at something, call camera. " +
@@ -443,8 +445,9 @@ class NeviaLive(
         val voiceNote = function(
             "voice_note",
             "Records the user's own voice and opens WhatsApp to share it",
-            "action",
-            "Exactly: 'record'"
+            "name",
+            "The receiver's name as the user said it; use Roman letters if the " +
+                "contact is likely saved in English"
         )
         return JSONArray().put(
             JSONObject().put(
@@ -611,7 +614,7 @@ class NeviaLive(
                 "calendar" -> NeviaGoogle.calendar(context, args?.optString("when").orEmpty()) {
                     if (ws === socket) respond(ws, call, it)
                 }
-                "voice_note" -> voiceNote(ws, call)
+                "voice_note" -> voiceNote(ws, call, args?.optString("name").orEmpty().trim())
                 "camera" -> camera(ws, call, args?.optString("action").orEmpty())
                 "create_website" -> createWebsite(ws, call, args?.optString("request").orEmpty())
                 "screen_step" -> agent(ws, call, args?.optString("goal").orEmpty(), NeviaMode.STEP)
@@ -643,9 +646,15 @@ class NeviaLive(
     }
 
     // beep के बाद user की आवाज़ record होती है
-    private fun voiceNote(ws: WebSocket, call: JSONObject) {
+    private fun voiceNote(ws: WebSocket, call: JSONObject, name: String) {
         if (!listening) {
             respond(ws, call, "Voice note के लिए Live आवाज़ चालू करनी होगी")
+            return
+        }
+        // एक नाम के कई लोग हों तो recording से पहले पूछो
+        val person = NeviaVoiceNote.find(context, name)
+        if (person.ask.isNotEmpty()) {
+            respond(ws, call, person.ask)
             return
         }
         ToneGenerator(AudioManager.STREAM_MUSIC, 80).let { tone ->
@@ -655,7 +664,7 @@ class NeviaLive(
         // beep खुद record न हो
         main.postDelayed({
             if (ws === socket) {
-                NeviaVoiceNote.start(context) { if (ws === socket) respond(ws, call, it) }
+                NeviaVoiceNote.start(context, name, person) { if (ws === socket) respond(ws, call, it) }
             }
         }, 600)
     }
