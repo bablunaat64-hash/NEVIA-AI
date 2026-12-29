@@ -3,8 +3,11 @@ package com.rupnath.nevia
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.app.Notification
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
 import android.net.Uri
@@ -13,6 +16,7 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -264,31 +268,142 @@ class NeviaAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun type(node: NeviaNode, text: String, onDone: (NeviaResult) -> Unit) {
+    // box अभी editable न हो (जैसे ChatGPT) तो पहले उसे दबाकर खोलते हैं
+    fun type(node: NeviaNode?, text: String, onDone: (NeviaResult) -> Unit) {
         try {
-            if (node.password || !node.info.refresh() || !node.info.isEditable) {
+            if (node?.password == true) {
                 onDone(NeviaResult(false, "इस box में नहीं लिख सकती"))
                 return
             }
-            node.info.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-            val value = Bundle()
-            value.putCharSequence(
-                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text
-            )
-            if (!node.info.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, value)) {
-                onDone(NeviaResult(false, "Text नहीं लिखा गया"))
+            val own = node?.info?.takeIf { it.refresh() && it.isEditable }
+            val ready = own ?: findInput()
+            if (ready != null) {
+                write(ready, text, onDone)
                 return
             }
-            later(700) {
-                val written = node.info.refresh() && node.info.text?.toString() == text
-                onDone(
-                    NeviaResult(written, if (written) "लिख दिया" else "Box में text पक्का नहीं हुआ")
-                )
+            val hint = findHint()
+            val spot = Rect()
+            hint?.getBoundsInScreen(spot)
+            if (hint == null || !tap(spot.exactCenterX(), spot.exactCenterY())) {
+                onDone(NeviaResult(false, "लिखने का box नहीं मिला"))
+                return
+            }
+            later(1200) {
+                val opened = findInput()
+                if (opened == null) onDone(NeviaResult(false, "Box दबाया, पर लिखने की जगह नहीं खुली"))
+                else write(opened, text, onDone)
             }
         } catch (e: Exception) {
             onDone(NeviaResult(false, "Text नहीं लिखा गया"))
         }
     }
+
+    private fun all(): List<AccessibilityNodeInfo> {
+        val out = mutableListOf<AccessibilityNodeInfo>()
+        fun walk(node: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 60 || out.size > 3000) return
+            out.add(node)
+            for (i in 0 until node.childCount) walk(node.getChild(i) ?: continue, depth + 1)
+        }
+        rootInActiveWindow?.let { walk(it, 0) }
+        return out
+    }
+
+    private fun bottom(node: AccessibilityNodeInfo): Int =
+        Rect().also { node.getBoundsInScreen(it) }.bottom
+
+    // cursor वाला box, नहीं तो सबसे नीचे वाला
+    private fun findInput(): AccessibilityNodeInfo? {
+        val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if (focused != null && focused.isEditable && !focused.isPassword) return focused
+        return all().filter { it.isEditable && it.isVisibleToUser && !it.isPassword }
+            .maxByOrNull { bottom(it) }
+    }
+
+    // "Ask ChatGPT", "Message" जैसा लिखा हुआ, screen के निचले हिस्से में
+    private fun findHint(): AccessibilityNodeInfo? {
+        val words = Regex("(?i)^(ask\\b|message\\b|type a|enter a prompt|reply to|कुछ भी पूछ|मैसेज लिख)")
+        val half = resources.displayMetrics.heightPixels / 2
+        return all().filter {
+            it.isVisibleToUser && bottom(it) > half &&
+                words.containsMatchIn(ownText(it))
+        }.maxByOrNull { bottom(it) }
+    }
+
+    private fun write(box: AccessibilityNodeInfo, text: String, onDone: (NeviaResult) -> Unit) {
+        box.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val value = Bundle()
+        value.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, value)
+        later(700) {
+            if (written(box, text)) {
+                onDone(NeviaResult(true, "लिख दिया"))
+                return@later
+            }
+            // कुछ app सीधे लिखना नहीं मानतीं, तब paste करते हैं
+            val target = findInput() ?: box
+            target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            val old = Bundle()
+            old.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+            old.putInt(
+                AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT,
+                target.text?.length ?: 0
+            )
+            target.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, old)
+            val board = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            board.setPrimaryClip(ClipData.newPlainText("NEVIA", text))
+            target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            later(700) {
+                val ok = written(target, text)
+                onDone(NeviaResult(ok, if (ok) "लिख दिया" else "Box में text पक्का नहीं हुआ"))
+            }
+        }
+    }
+
+    private fun written(box: AccessibilityNodeInfo, text: String): Boolean {
+        val now = if (box.refresh()) box else findInput() ?: return false
+        return now.text?.toString()?.contains(text.trim()) == true
+    }
+
+    // ---------- तस्वीर से पहचान ----------
+
+    /** Android 11 या उससे नया। null का मतलब तस्वीर नहीं मिली */
+    fun shot(onDone: (Bitmap?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 30) {
+            onDone(null)
+            return
+        }
+        try {
+            takeScreenshot(
+                Display.DEFAULT_DISPLAY, mainExecutor,
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                        val buffer = screenshot.hardwareBuffer
+                        val image = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+                            ?.copy(Bitmap.Config.ARGB_8888, false)
+                        buffer.close()
+                        onDone(image)
+                    }
+
+                    override fun onFailure(errorCode: Int) = onDone(null)
+                }
+            )
+        } catch (e: Exception) {
+            onDone(null)
+        }
+    }
+
+    // उस जगह वाले button पर क्या लिखा है
+    fun wordsAt(x: Int, y: Int): String {
+        val node = all().filter {
+            it.isClickable && Rect().also { r -> it.getBoundsInScreen(r) }.contains(x, y)
+        }.minByOrNull {
+            Rect().also { r -> it.getBoundsInScreen(r) }.let { r -> r.width().toLong() * r.height() }
+        } ?: return ""
+        return ownText(node) + " " + childText(node, 0) + " " + node.viewIdResourceName.orEmpty()
+    }
+
+    fun tapAt(x: Int, y: Int): Boolean = tap(x.toFloat(), y.toFloat())
 
     fun scroll(down: Boolean, onDone: (NeviaResult) -> Unit) {
         try {
