@@ -443,33 +443,72 @@ class NeviaAccessibilityService : AccessibilityService() {
 
     fun tapAt(x: Int, y: Int): Boolean = tap(x.toFloat(), y.toFloat())
 
-    // खुली तस्वीर पर डाउनलोड बटन दबाओ (बटन पर लिखा नहीं होता, इसलिए छिपे हुए नाम से ढूँढते हैं)
+    // स्क्रीन पर डाउनलोड वाला बटन (छिपे हुए नाम से)
+    private fun findDownloadButton(): AccessibilityNodeInfo? {
+        val words = Regex("(?i)download|save|डाउनलोड|सेव")
+        return all().firstOrNull {
+            it.isVisibleToUser && (it.isClickable || it.parent?.isClickable == true) &&
+                (words.containsMatchIn(it.contentDescription?.toString().orEmpty()) ||
+                    words.containsMatchIn(it.viewIdResourceName.orEmpty()) ||
+                    words.containsMatchIn(it.text?.toString().orEmpty()))
+        }
+    }
+
+    // चैट में दिख रही सबसे बड़ी तस्वीर की जगह (खुली तस्वीर भी इसी में आती है)
+    private fun pictureSpot(): Rect? {
+        val metrics = resources.displayMetrics
+        var best: Rect? = null
+        all().forEach {
+            if (!it.isVisibleToUser) return@forEach
+            val r = Rect()
+            it.getBoundsInScreen(r)
+            val image = it.className?.toString()?.contains("Image") == true
+            val large = r.width() > metrics.widthPixels / 3 && r.height() > metrics.heightPixels / 6
+            if ((image || large) && (best == null || r.width() * r.height() > best!!.width() * best!!.height())) {
+                best = r
+            }
+        }
+        return best
+    }
+
+    // खुली या चैट वाली तस्वीर पर डाउनलोड दबाओ। न मिले तो तस्वीर को टैप करके पूरा खोलो, फिर दोबारा ढूँढो
     fun downloadPicture(onDone: (NeviaResult) -> Unit) {
         try {
-            val words = Regex("(?i)download|save|डाउनलोड|सेव")
-            val button = all().firstOrNull {
-                it.isVisibleToUser && (it.isClickable || it.parent?.isClickable == true) &&
-                    (words.containsMatchIn(it.contentDescription?.toString().orEmpty()) ||
-                        words.containsMatchIn(it.viewIdResourceName.orEmpty()) ||
-                        words.containsMatchIn(it.text?.toString().orEmpty()))
-            }
-            if (button == null) {
-                onDone(NeviaResult(false, "डाउनलोड का बटन नहीं मिला। पहले तस्वीर पूरी खोलिए"))
+            val first = findDownloadButton()
+            if (first != null) {
+                pressDownload(first, onDone)
                 return
             }
-            val target = if (button.isClickable) button else button.parent
-            if (target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) {
-                val spot = Rect()
-                button.getBoundsInScreen(spot)
-                if (!tap(spot.exactCenterX(), spot.exactCenterY())) {
-                    onDone(NeviaResult(false, "डाउनलोड बटन दब नहीं पाया"))
-                    return
-                }
+            val spot = pictureSpot()
+            if (spot == null) {
+                onDone(NeviaResult(false, "तस्वीर नहीं मिली। चैट में तस्वीर दिखनी चाहिए"))
+                return
             }
-            later(1500) { onDone(NeviaResult(true, "डाउनलोड का बटन दबा दिया")) }
+            if (!tap(spot.exactCenterX(), spot.exactCenterY())) {
+                onDone(NeviaResult(false, "तस्वीर खोल नहीं पाई"))
+                return
+            }
+            later(1800) {
+                val second = findDownloadButton()
+                if (second == null) onDone(NeviaResult(false, "तस्वीर खोली, पर डाउनलोड बटन नहीं मिला"))
+                else pressDownload(second, onDone)
+            }
         } catch (e: Exception) {
             onDone(NeviaResult(false, "डाउनलोड नहीं हो पाया"))
         }
+    }
+
+    private fun pressDownload(button: AccessibilityNodeInfo, onDone: (NeviaResult) -> Unit) {
+        val target = if (button.isClickable) button else button.parent
+        if (target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) {
+            val spot = Rect()
+            button.getBoundsInScreen(spot)
+            if (!tap(spot.exactCenterX(), spot.exactCenterY())) {
+                onDone(NeviaResult(false, "डाउनलोड बटन दब नहीं पाया"))
+                return
+            }
+        }
+        later(1500) { onDone(NeviaResult(true, "डाउनलोड का बटन दबा दिया")) }
     }
 
     fun scroll(down: Boolean, onDone: (NeviaResult) -> Unit) {
