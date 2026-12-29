@@ -33,7 +33,7 @@ private val green = Color(0xFF12B76A)
 @Composable
 private fun CardBox(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.height(96.dp).glass(24).padding(8.dp),
+        modifier.height(96.dp).homeGlass(24).padding(8.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content
