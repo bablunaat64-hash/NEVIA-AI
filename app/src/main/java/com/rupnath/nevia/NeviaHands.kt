@@ -11,6 +11,7 @@ object NeviaHands {
         "'scroll up', 'back', 'home', 'find <button to press, described in English>' " +
         "(looks at a picture of the screen; use it for icon buttons such as download, " +
         "share or menu that are missing or unnamed in the list), " +
+        "'download' (downloads the picture that is open on screen, e.g. a ChatGPT image), " +
         "'yes' (only after the user said yes), 'stop'"
 
     private var last: NeviaSnapshot? = null
@@ -76,6 +77,7 @@ object NeviaHands {
                 service.home()
                 show("Home पर गई")
             }
+            cmd == "download" -> service.downloadPicture { show(it.message) }
             cmd == "yes" -> {
                 if (heldSpot != null) press(service, heldSpot) { show(it) }
                 else if (held == null) onResult("कोई काम बाकी नहीं है")
