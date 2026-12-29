@@ -414,13 +414,17 @@ fun HomeScreen(onKey: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         SideWaves(shownState, Modifier.weight(1f))
-                        LiveAwareVisual(liveShown, Modifier.width(120.dp).fillMaxHeight(), shownState)
+                        // menu खुले तो लड़की छिपती है, ताकि उसके ऊपर न आए
+                        if (settingsOpen || attachOpen) Spacer(Modifier.width(120.dp).fillMaxHeight())
+                        else LiveAwareVisual(true, Modifier.width(120.dp).fillMaxHeight(), shownState)
                         SideWaves(shownState, Modifier.weight(1f))
                     }
                 }
             } else {
                 if (!typing) HomeGreeting()
-                LiveAwareVisual(liveShown, Modifier.fillMaxWidth().weight(1f), shownState)
+                // menu खुले तो लड़की छिपती है, ताकि उसके ऊपर न आए
+                if (settingsOpen || attachOpen) Spacer(Modifier.fillMaxWidth().weight(1f))
+                else LiveAwareVisual(true, Modifier.fillMaxWidth().weight(1f), shownState)
             }
             if (shownReply.isNotEmpty()) {
                 Box(
