@@ -6,6 +6,7 @@ import android.content.Intent
 import android.media.*
 import android.os.Handler
 import android.os.Looper
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.MediaStore
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -16,22 +17,66 @@ object NeviaVoiceNote {
     private const val RATE = 16000
     private const val SECOND = RATE * 2
 
+    /** ask भरा हो तो पहले user से पूछना है */
+    class Person(val jid: String? = null, val ask: String = "", val same: Boolean = false)
+
     private val main = Handler(Looper.getMainLooper())
     private val pcm = ByteArrayOutputStream()
     private var app: Context? = null
     private var done: ((String) -> Unit)? = null
     private var heard = false
     private var quiet = 0
+    private var receiver = ""
+    private var person = Person()
 
     @Volatile
     var recording = false
         private set
 
+    fun find(context: Context, name: String): Person {
+        if (name.isBlank()) return Person(ask = "User से पूछिए कि किसे भेजना है")
+        val found = mutableListOf<Pair<String, String>>()
+        try {
+            context.contentResolver.query(
+                Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER),
+                "${Phone.DISPLAY_NAME} LIKE ?", arrayOf("%$name%"), null
+            )?.use {
+                while (it.moveToNext()) {
+                    found.add((it.getString(0) ?: "") to number(it.getString(1) ?: ""))
+                }
+            }
+        } catch (e: SecurityException) {
+            return Person()
+        }
+        val words = name.lowercase().split(" ")
+        var list = found.filter { it.first.equals(name, true) }
+        if (list.isEmpty()) {
+            list = found.filter { it.first.lowercase().split(" ").containsAll(words) }
+        }
+        val people = list.distinctBy { it.second.takeLast(10) }
+        val names = people.map { it.first }.distinctBy { it.lowercase() }
+        return when {
+            people.size == 1 -> Person(jid = people[0].second + "@s.whatsapp.net")
+            names.size > 1 -> Person(
+                ask = "कई contact मिले: ${names.take(5).joinToString()}। " +
+                    "User से पूछिए किसे भेजना है"
+            )
+            else -> Person(same = people.size > 1)
+        }
+    }
+
+    private fun number(raw: String): String {
+        val digits = raw.filter { it.isDigit() }.trimStart('0')
+        return if (digits.length == 10) "91$digits" else digits
+    }
+
     @Synchronized
-    fun start(context: Context, onDone: (String) -> Unit) {
+    fun start(context: Context, name: String, who: Person, onDone: (String) -> Unit) {
         pcm.reset()
         heard = false
         quiet = 0
+        receiver = name
+        person = who
         app = context.applicationContext
         done = onDone
         recording = true
@@ -76,12 +121,22 @@ object NeviaVoiceNote {
         val context = app ?: return
         val callback = done
         val sound = pcm.toByteArray()
+        val who = person
+        val name = receiver
         cancel()
         Thread {
             val result = try {
-                share(context, sound)
-                "Recording हो गई और WhatsApp खोलने को कहा है। अभी भेजी नहीं गई। " +
-                    "hands से सही chat चुनो और send दबाओ"
+                share(context, sound, who.jid)
+                val next = when {
+                    who.jid != null -> "$name की chat या preview खुलनी चाहिए। " +
+                        "नाम देखकर सिर्फ़ send button एक बार दबाओ। " +
+                        "अगर list खुले तो $name चुनकर send दबाओ"
+                    who.same -> "इस नाम के कई नंबर हैं। कुछ मत चुनो, " +
+                        "user से list में खुद चुनने को कहो"
+                    else -> "Send to list में $name चुनो, फिर send एक बार दबाओ"
+                }
+                "Recording तैयार है, अभी भेजी नहीं गई। WhatsApp दोबारा मत खोलो, " +
+                    "mic button मत दबाओ। $next"
             } catch (e: Exception) {
                 "Voice note नहीं बन पाया या WhatsApp नहीं खुला"
             }
@@ -89,7 +144,7 @@ object NeviaVoiceNote {
         }.start()
     }
 
-    private fun share(context: Context, sound: ByteArray) {
+    private fun share(context: Context, sound: ByteArray, jid: String?) {
         val file = File(context.cacheDir, "voice_note.m4a")
         encode(sound, file)
         val values = ContentValues().apply {
@@ -106,6 +161,7 @@ object NeviaVoiceNote {
             .setPackage("com.whatsapp")
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (jid != null) send.putExtra("jid", jid)
         context.startActivity(send)
     }
 
