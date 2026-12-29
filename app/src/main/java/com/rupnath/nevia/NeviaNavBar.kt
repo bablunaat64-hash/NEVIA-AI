@@ -90,11 +90,11 @@ fun NeviaNavBar(
                     drawPath(
                         fill,
                         Brush.verticalGradient(
-                            listOf(Color(0xF7FFFFFF), Color(0xFFECEAFF))
+                            listOf(Color(0xF7FAF9FF), Color(0xFFD4CFF7))
                         )
                     )
-                    drawPath(edge(), DeepPink.copy(alpha = 0.18f), style = Stroke(8.dp.toPx()))
-                    drawPath(edge(), CardBorder, style = Stroke(2.dp.toPx()))
+                    drawPath(edge(), Color(0xFF906CEB).copy(alpha = 0.3f), style = Stroke(8.dp.toPx()))
+                    drawPath(edge(), Color.White, style = Stroke(2.dp.toPx()))
                 }
                 .navigationBarsPadding()
                 .height(80.dp)
@@ -169,7 +169,7 @@ fun NeviaNavBar(
                 }
                 .shadow(14.dp, CircleShape, ambientColor = NeonPink, spotColor = NeonPink)
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF9A22F0), DeepPurple)))
+                .background(Brush.verticalGradient(listOf(Color(0xFF906CEB), Color(0xFF5731D9))))
                 .border(3.dp, Color.White, CircleShape)
                 .clickable(onClick = onMic),
             contentAlignment = Alignment.Center
