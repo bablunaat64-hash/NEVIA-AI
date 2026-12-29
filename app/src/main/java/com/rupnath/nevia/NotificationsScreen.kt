@@ -37,42 +37,6 @@ fun NotificationsScreen(onBack: () -> Unit, onKey: () -> Unit) {
         speaking = false
     }
 
-    fun listen() {
-        if (speaking) {
-            stop()
-            return
-        }
-        val list = notes.orEmpty().take(5)
-        if (list.isEmpty()) return
-        val key = NeviaKey.load(context)
-        if (key == null) {
-            onKey()
-            return
-        }
-        // OTP और password वाली notification बोलकर या बाहर नहीं भेजते
-        val secret = Regex("(?i)otp|password|पासवर्ड|ओटीपी|verification|code")
-        val words = list.joinToString(". ") {
-            if (secret.containsMatchIn(it.title + " " + it.text)) {
-                "${it.app} से एक private notification"
-            } else {
-                "${it.app} से, ${it.title}: ${it.text.take(150)}"
-            }
-        }
-        error = ""
-        speaking = true
-        NeviaVoice.speak(
-            context,
-            key,
-            words,
-            onStart = { speaking = true },
-            onDone = { speaking = false },
-            onError = {
-                speaking = false
-                error = it
-            }
-        )
-    }
-
     BackHandler(onBack = onBack)
 
     DisposableEffect(Unit) {
@@ -94,15 +58,18 @@ fun NotificationsScreen(onBack: () -> Unit, onKey: () -> Unit) {
         Modifier.fillMaxSize().neviaBackground().systemBarsPadding().padding(16.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            IconBox("वापस") { BackArrowIcon() }.let { it }
-            Box(Modifier.clickable(onClick = onBack)) { }
-            NoteIcon("back", onBack) { BackArrowIcon() }
-            NoteIcon("Refresh") { notes = NeviaNotificationService.read(context) }
-            NoteIcon("delete") {
-                stop()
-                notes = emptyList()
-                error = ""
+            NoteIcon(label = "वापस", onClick = onBack) { BackArrowIcon() }
+            NoteIcon(label = "Refresh", onClick = { notes = NeviaNotificationService.read(context) }) {
+                RefreshIcon()
             }
+            NoteIcon(
+                label = "डिलीट",
+                onClick = {
+                    stop()
+                    notes = emptyList()
+                    error = ""
+                }
+            ) { DeleteIcon() }
         }
         Spacer(Modifier.height(16.dp))
         Text("Notifications", color = Plum, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -136,11 +103,9 @@ fun NotificationsScreen(onBack: () -> Unit, onKey: () -> Unit) {
     }
 }
 
-// बटन: आइकन वाला, छिपे हुए नाम (contentDescription) के साथ
+// आइकन वाला बटन; छिपा हुआ नाम contentDescription में रहता है
 @Composable
-private fun NoteIcon(label: String, onClick: () -> Unit, icon: @Composable () -> Unit = {
-    RefreshIcon()
-}) {
+private fun NoteIcon(label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
     Box(
         Modifier.glass(20).clickable(onClick = onClick)
             .semantics { contentDescription = label }
@@ -166,10 +131,10 @@ private fun BackArrowIcon() {
     Canvas(Modifier.size(22.dp)) {
         val w = size.width
         val h = size.height
-        val w2 = 3.dp.toPx()
-        drawLine(Plum, Offset(w * 0.85f, h * 0.5f), Offset(w * 0.15f, h * 0.5f), w2, StrokeCap.Round)
-        drawLine(Plum, Offset(w * 0.15f, h * 0.5f), Offset(w * 0.45f, h * 0.2f), w2, StrokeCap.Round)
-        drawLine(Plum, Offset(w * 0.15f, h * 0.5f), Offset(w * 0.45f, h * 0.8f), w2, StrokeCap.Round)
+        val s = 3.dp.toPx()
+        drawLine(Plum, Offset(w * 0.85f, h * 0.5f), Offset(w * 0.15f, h * 0.5f), s, StrokeCap.Round)
+        drawLine(Plum, Offset(w * 0.15f, h * 0.5f), Offset(w * 0.45f, h * 0.2f), s, StrokeCap.Round)
+        drawLine(Plum, Offset(w * 0.15f, h * 0.5f), Offset(w * 0.45f, h * 0.8f), s, StrokeCap.Round)
     }
 }
 
