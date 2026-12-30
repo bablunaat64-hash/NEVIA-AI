@@ -24,7 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -147,7 +146,6 @@ fun ConnectedScreen(onBack: () -> Unit) {
                     .align(Alignment.CenterEnd)
                     .size(50.dp)
                     .clip(CircleShape)
-                    .background(Color.White)
                     .border(2.dp, DeepPink, CircleShape)
                     .clickable { showProfile = true },
                 contentAlignment = Alignment.Center
@@ -248,10 +246,8 @@ private fun ServiceCard(
     val shape = RoundedCornerShape(22.dp)
     Column(
         modifier
-            .shadow(6.dp, shape, ambientColor = DeepPink, spotColor = DeepPink)
+            .glass(22)
             .clip(shape)
-            .background(Color.White)
-            .border(1.5.dp, SoftPink, shape)
             .clickable(onClick = onClick)
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -286,7 +282,7 @@ private fun ServiceCard(
         Text(
             label,
             color = when {
-                !service.ready -> SoftText
+                !service.ready -> Plum
                 connected -> GoodGreen
                 else -> Color.White
             },
@@ -296,7 +292,7 @@ private fun ServiceCard(
                 .clip(CircleShape)
                 .background(
                     when {
-                        !service.ready -> SoftPink
+                        !service.ready -> DeepPink.copy(alpha = 0.25f)
                         connected -> GoodBack
                         else -> DeepPink
                     }
