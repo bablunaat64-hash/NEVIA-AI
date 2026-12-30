@@ -110,15 +110,15 @@ fun NeviaApp() {
             onboardPrefs(context).edit().putBoolean(PERMS_DONE, true).apply()
             showPermission = false
         })
-    } else if (showWelcome) {
-        WelcomeScreen(onDone = {
-            onboardPrefs(context).edit().putBoolean(WELCOME_DONE, true).apply()
-            showWelcome = false
-        })
     } else if (showPhone) {
         PhoneScreen(onDone = {
             onboardPrefs(context).edit().putBoolean(PHONE_DONE, true).apply()
             showPhone = false
+        })
+    } else if (showWelcome) {
+        WelcomeScreen(onDone = {
+            onboardPrefs(context).edit().putBoolean(WELCOME_DONE, true).apply()
+            showWelcome = false
         })
     } else {
         HomeScreen(onKey = {
