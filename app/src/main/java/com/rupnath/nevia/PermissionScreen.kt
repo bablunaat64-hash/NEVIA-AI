@@ -186,6 +186,9 @@ fun PermissionScreen(onDone: () -> Unit) {
     var muted by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var help by remember { mutableStateOf(false) }
+    // आगे बढ़ने से पहले हर बाकी permission एक बार खुले
+    var asked by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableIntStateOf(0) }
     val blocked = remember { mutableStateListOf<String>() }
 
     val permLauncher = rememberLauncherForActivityResult(
@@ -329,7 +332,8 @@ fun PermissionScreen(onDone: () -> Unit) {
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable { help = !help }.padding(8.dp)
                     )
-                    if (help) {
+                    val stuck = listOf(2, 3).any { opened and (1 shl it) != 0 && !states.getOrElse(it) { false } }
+                    if (help || stuck) {
                         Text(
                             "यहाँ दबाएँ → App info खुलेगा → ऊपर ⋮ → Allow restricted settings",
                             color = SpaceText,
@@ -349,7 +353,12 @@ fun PermissionScreen(onDone: () -> Unit) {
                 KeyPill(
                     if (allOk) "✓   All allowed" else "✓   Allow all",
                     Brush.horizontalGradient(listOf(Color(0xFFC800F0), Color(0xFF5A10E0), Color(0xFF0090FF))),
-                    onClick = { if (!allOk && step < 0) step = 0 }
+                    onClick = {
+                        if (!allOk && step < 0) {
+                            asked = true
+                            step = 0
+                        }
+                    }
                 )
                 Spacer(Modifier.height(10.dp))
                 // microphone मिलते ही आगे का button चालू
@@ -358,7 +367,14 @@ fun PermissionScreen(onDone: () -> Unit) {
                     Brush.horizontalGradient(listOf(Color(0x66401090), Color(0x66102890))),
                     enabled = micOk,
                     onClick = {
-                        if (step < 0) page = 1
+                        if (step < 0) {
+                            if (!allOk && !asked) {
+                                asked = true
+                                step = 0
+                            } else {
+                                page = 1
+                            }
+                        }
                     }
                 )
                 Spacer(Modifier.height(6.dp))
@@ -374,7 +390,19 @@ fun PermissionScreen(onDone: () -> Unit) {
                     Brush.horizontalGradient(listOf(Color(0xFFC800F0), Color(0xFF5A10E0), Color(0xFF0090FF))),
                     onClick = {
                         step = -1
-                        onDone()
+                        val next = advancedList.indices.firstOrNull {
+                            opened and (1 shl it) == 0 && !advancedOk(context, it)
+                        }
+                        if (next == null) {
+                            onDone()
+                        } else {
+                            opened = opened or (1 shl next)
+                            try {
+                                settingsLauncher.launch(advancedIntent(context, next))
+                            } catch (e: Exception) {
+                                settingsLauncher.launch(appPage(context))
+                            }
+                        }
                     }
                 )
             }
