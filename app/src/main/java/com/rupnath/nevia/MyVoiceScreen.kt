@@ -30,15 +30,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Night = Color(0xFF12043F)
-private val Neon = Color(0xFFE24BFF)
-private val Sky = Color(0xFF28D7FF)
+// रंग चुनी हुई theme से आते हैं
+private val Night: Color get() = lerp(DeepPurple, Color.Black, 0.7f)
+private val Neon: Color get() = NeonPink
+private val Sky: Color get() = CyanAccent
 
 @Composable
 fun MyVoiceScreen(onBack: () -> Unit) {
@@ -99,9 +101,14 @@ fun MyVoiceScreen(onBack: () -> Unit) {
 @Composable
 private fun Banner() {
     val shape = RoundedCornerShape(28.dp)
+    val night = Night
+    val neon = Neon
+    val sky = Sky
+    val left = lerp(DeepPurple, Color.Black, 0.5f)
+    val right = lerp(DeepPink, Color.Black, 0.6f)
     Box(
         Modifier.fillMaxWidth().height(180.dp).clip(shape)
-            .background(Brush.horizontalGradient(listOf(Color(0xFF2E0666), Night, Color(0xFF06185C))))
+            .background(Brush.horizontalGradient(listOf(left, night, right)))
             .border(2.dp, DeepPink, shape),
         contentAlignment = Alignment.Center
     ) {
@@ -113,19 +120,19 @@ private fun Banner() {
                 0.28f, 0.19f, 0.11f, 0.15f, 0.07f
             )
             tall.forEachIndexed { i, t ->
-                val left = w * (0.09f + i * 0.023f)
-                val right = w * (0.68f + i * 0.023f)
+                val first = w * (0.09f + i * 0.023f)
+                val second = w * (0.68f + i * 0.023f)
                 val half = h * t
                 val y = h * 0.47f
-                drawLine(Neon, Offset(left, y - half), Offset(left, y + half),
+                drawLine(neon, Offset(first, y - half), Offset(first, y + half),
                     4.dp.toPx(), StrokeCap.Round)
-                drawLine(Sky, Offset(right, y - half), Offset(right, y + half),
+                drawLine(sky, Offset(second, y - half), Offset(second, y + half),
                     4.dp.toPx(), StrokeCap.Round)
             }
             listOf(0.86f, 0.62f, 0.38f).forEachIndexed { i, part ->
                 val ring = Size(w * part, h * 0.2f * part)
                 drawOval(
-                    Brush.horizontalGradient(listOf(Neon, Sky)),
+                    Brush.horizontalGradient(listOf(neon, sky)),
                     Offset((w - ring.width) / 2f, h * 0.87f - ring.height / 2f),
                     ring,
                     alpha = 0.45f + i * 0.2f,
@@ -136,14 +143,14 @@ private fun Banner() {
             val middle = Offset(w / 2f, h * 0.47f)
             drawCircle(
                 Brush.radialGradient(
-                    listOf(Color(0x99B44BFF), Color.Transparent), middle, h * 0.55f
+                    listOf(neon.copy(alpha = 0.6f), Color.Transparent), middle, h * 0.55f
                 ),
                 h * 0.55f, middle
             )
         }
         Box(
-            Modifier.padding(bottom = 10.dp).size(108.dp).clip(CircleShape).background(Night)
-                .border(5.dp, Brush.linearGradient(listOf(Neon, Sky)), CircleShape),
+            Modifier.padding(bottom = 10.dp).size(108.dp).clip(CircleShape).background(night)
+                .border(5.dp, Brush.linearGradient(listOf(neon, sky)), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Rounded.Mic, null, tint = Color.White, modifier = Modifier.size(52.dp))
@@ -158,7 +165,7 @@ private fun WordBox(word: String, icon: ImageVector, modifier: Modifier) {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = DeepPurple, modifier = Modifier.size(28.dp))
+        Icon(icon, null, tint = DeepPink, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(8.dp))
         Text(word, color = Plum, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
     }
