@@ -1,7 +1,11 @@
 package com.rupnath.nevia
 
 import android.content.Context
+import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.ToneGenerator
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -187,13 +191,17 @@ private fun IntroLine(text: String) {
     Text(text, color = IntroText, fontSize = 20.sp, lineHeight = 28.sp, textAlign = TextAlign.Center)
 }
 
-/** Icon निकलने पर beep। beep.ogg न हो तो चुपचाप छोड़ देता है */
+/**
+ * हर icon पर Android का अपना beep, पूरे volume पर।
+ * Media volume बहुत कम हो तो आवाज़ धीमी सुनाई देगी।
+ */
 private fun introBeep(context: Context) {
-    val id = context.resources.getIdentifier("beep", "raw", context.packageName)
-    if (id == 0) return
-    MediaPlayer.create(context, id)?.apply {
-        setOnCompletionListener { release() }
-        start()
+    try {
+        val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 100)
+        tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
+        Handler(Looper.getMainLooper()).postDelayed({ tone.release() }, 400)
+    } catch (e: Exception) {
+        // आवाज़ न बजे तो app न रुके
     }
 }
 
