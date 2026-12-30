@@ -162,10 +162,11 @@ fun InfoCard(icon: ImageVector, title: String, subtitle: String, modifier: Modif
     }
 }
 
+// नीचे की पट्टी के icon: गहरे काँच पर साफ़ दिखें
 @Composable
 fun NavItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    val color = if (selected) Color.White else Plum
-    val fill = if (selected) listOf(DeepPink, DeepPurple)
+    val color = if (selected) Color.White else Color(0xFFF4ECFF)
+    val fill = if (selected) listOf(Color(0xFFD63BF0), Color(0xFF5A1FE0))
     else listOf(Color.Transparent, Color.Transparent)
     Column(
         modifier = Modifier
