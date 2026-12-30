@@ -96,12 +96,6 @@ fun NeviaApp() {
         )
     }
 
-    // Permission screen सचमुच दिखते ही आवाज़ पहले से बनने लगे
-    val permissionShowing = showPermission && !showIntro && !showKey && !settingsKey
-    LaunchedEffect(permissionShowing) {
-        if (permissionShowing) NeviaVoice.prefetch(context)
-    }
-
     if (showIntro) {
         IntroScreen(onFinish = {
             markIntroDone(context)
