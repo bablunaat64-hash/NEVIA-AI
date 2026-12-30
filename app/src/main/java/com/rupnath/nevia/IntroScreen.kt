@@ -1,5 +1,6 @@
 package com.rupnath.nevia
 
+import android.media.MediaPlayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -16,12 +17,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.delay
@@ -47,7 +53,7 @@ private val introFeatures = listOf(
     IntroFeature("Alarm", Icons.Filled.Notifications, 180.0)
 )
 
-private val IntroText = Color(0xFFCFE4FF)
+private val IntroText = Color(0xFFEBDDFF)
 
 // stage: 0 = touch, 1-3 = आवाज़, 4 = आखिरी screen
 @Composable
@@ -57,6 +63,9 @@ fun IntroScreen(onFinish: () -> Unit) {
     val time = rememberIntroTime()
     val voice = if (stage in 1..3) rememberOnboardVoice(introAudio[stage - 1], muted, 0) else null
     val progress = voice?.progress ?: 0f
+
+    // आवाज़ चलते समय music धीमा
+    IntroMusic(muted, if (voice != null && !voice.done) 0.22f else 0.6f)
 
     LaunchedEffect(stage, voice?.done) {
         if (voice?.done == true) {
@@ -68,6 +77,9 @@ fun IntroScreen(onFinish: () -> Unit) {
     val power by animateFloatAsState(if (stage > 0) 1f else 0.2f, tween(1500), label = "power")
     val bloom by animateFloatAsState(if (stage == 2 || stage == 3) 1f else 0f, tween(2000), label = "bloom")
     val ending by animateFloatAsState(if (stage == 4) 1f else 0f, tween(1400), label = "end")
+
+    // आखिर में icons घूमते हुए बीच में समा जाते हैं
+    val collapse by animateFloatAsState(if (stage == 4) 1f else 0f, tween(2600), label = "collapse")
 
     Box(Modifier.fillMaxSize()) {
         IntroSky(Modifier.fillMaxSize(), time)
@@ -94,21 +106,28 @@ fun IntroScreen(onFinish: () -> Unit) {
             ) {
                 IntroSun(Modifier.fillMaxSize(), power, bloom, time)
                 introFeatures.forEachIndexed { i, f ->
-                    val shown = stage == 3 && progress >= 0.02f + i * 0.085f
+                    val shown = stage == 4 || (stage == 3 && progress >= 0.02f + i * 0.085f)
                     val p by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = f.label)
-                    val a = Math.toRadians(f.angle)
                     Column(
                         Modifier
-                            .offset((128 * p * cos(a)).toFloat().dp, (128 * p * sin(a)).toFloat().dp)
                             .width(88.dp)
-                            .alpha(p),
+                            .graphicsLayer {
+                                val turn = f.angle + time.value * 22f + 720f * collapse * collapse
+                                val a = Math.toRadians(turn)
+                                val radius = 128.dp.toPx() * p * (1f - collapse)
+                                translationX = (radius * cos(a)).toFloat()
+                                translationY = (radius * sin(a)).toFloat()
+                                scaleX = 1f - 0.85f * collapse
+                                scaleY = scaleX
+                                alpha = p * (1f - collapse * collapse * collapse)
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
                             Modifier
                                 .size(46.dp)
-                                .background(Color(0xE60A1330), CircleShape)
-                                .border(1.dp, Color(0xFF4FA8FF), CircleShape),
+                                .background(Color(0xE6160A2C), CircleShape)
+                                .border(1.dp, Color(0xFFD27BFF), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(f.icon, null, tint = IntroText, modifier = Modifier.size(22.dp))
@@ -150,4 +169,26 @@ fun IntroScreen(onFinish: () -> Unit) {
 @Composable
 private fun IntroLine(text: String) {
     Text(text, color = IntroText, fontSize = 20.sp, lineHeight = 28.sp, textAlign = TextAlign.Center)
+}
+
+@Composable
+private fun IntroMusic(muted: Boolean, level: Float) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val player = remember { MediaPlayer.create(context, R.raw.intro_music) }
+    DisposableEffect(player) {
+        player?.isLooping = true
+        player?.start()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) player?.pause()
+            if (event == Lifecycle.Event.ON_RESUME) player?.start()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            player?.release()
+        }
+    }
+    val volume by animateFloatAsState(if (muted) 0f else level, tween(600), label = "music")
+    SideEffect { player?.setVolume(volume, volume) }
 }
