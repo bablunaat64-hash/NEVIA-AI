@@ -36,6 +36,12 @@ private val navItems = listOf(
     MenuItem("Create", Icons.Rounded.Code)
 )
 
+// Home का गहरा ग्लास रंग
+private val BarTop = Color(0xE61A0B45)
+private val BarBottom = Color(0xF20B0328)
+private val BarEdge = Color(0xFFFF5CE1)
+private val DotOff = Color(0x55FFFFFF)
+
 @Composable
 fun NeviaNavBar(
     onMic: () -> Unit,
@@ -87,14 +93,11 @@ fun NeviaNavBar(
                         lineTo(0f, size.height)
                         close()
                     }
-                    drawPath(
-                        fill,
-                        Brush.verticalGradient(
-                            listOf(Color(0xF7FAF9FF), Color(0xFFD4CFF7))
-                        )
-                    )
-                    drawPath(edge(), Color(0xFF906CEB).copy(alpha = 0.3f), style = Stroke(8.dp.toPx()))
-                    drawPath(edge(), Color.White, style = Stroke(2.dp.toPx()))
+                    // गहरा पारदर्शी ग्लास
+                    drawPath(fill, Brush.verticalGradient(listOf(BarTop, BarBottom)))
+                    // ऊपर की pink चमक वाली लकीर
+                    drawPath(edge(), BarEdge.copy(alpha = 0.35f), style = Stroke(10.dp.toPx()))
+                    drawPath(edge(), BarEdge.copy(alpha = 0.9f), style = Stroke(1.5.dp.toPx()))
                 }
                 .navigationBarsPadding()
                 .height(80.dp)
@@ -142,12 +145,12 @@ fun NeviaNavBar(
                     if (!liveOn) {
                         // Idle में पुराने दो स्थिर rings
                         drawCircle(
-                            DeepPink.copy(alpha = 0.35f),
+                            NeonPink.copy(alpha = 0.45f),
                             radius = r + 5.dp.toPx(),
                             style = Stroke(1.dp.toPx())
                         )
                         drawCircle(
-                            DeepPink.copy(alpha = 0.18f),
+                            NeonPink.copy(alpha = 0.25f),
                             radius = r + 10.dp.toPx(),
                             style = Stroke(1.dp.toPx())
                         )
@@ -156,7 +159,7 @@ fun NeviaNavBar(
                         val arcR = r + 12.dp.toPx()
                         for (k in 0..2) {
                             drawArc(
-                                color = NeonPink.copy(alpha = 0.75f),
+                                color = NeonPink.copy(alpha = 0.8f),
                                 startAngle = ringAngle + k * 120f,
                                 sweepAngle = 70f,
                                 useCenter = false,
@@ -208,15 +211,15 @@ fun NeviaNavBar(
             repeat(pages.size) { i ->
                 Box(
                     Modifier.size(9.dp).clip(CircleShape)
-                        .background(if (i == pager.currentPage) DeepPink else SoftPink)
-                        .border(1.dp, DeepPink, CircleShape)
+                        .background(if (i == pager.currentPage) NeonPink else DotOff)
+                        .border(1.dp, NeonPink, CircleShape)
                 )
             }
         }
     }
 }
 
-// पारदर्शी काँच जैसा गोल button, पीछे का background दिखता रहता है
+// गहरे काँच जैसा गोल button, पीछे का background दिखता रहता है
 @Composable
 private fun MuteButton(
     icon: ImageVector,
@@ -230,11 +233,11 @@ private fun MuteButton(
             .offset(x = x, y = 11.dp)
             .size(52.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.28f))
-            .border(2.dp, NeonPink.copy(alpha = 0.55f), CircleShape)
+            .background(Color(0x331B0B45))
+            .border(2.dp, NeonPink.copy(alpha = 0.6f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, label, tint = DeepPink, modifier = Modifier.size(28.dp))
+        Icon(icon, label, tint = Color(0xFFF4ECFF), modifier = Modifier.size(28.dp))
     }
 }
