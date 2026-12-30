@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -94,11 +93,12 @@ fun AttachMenu(open: Boolean, onClose: () -> Unit, onPicked: (Uri) -> Unit) {
         onDismissRequest = onClose,
         properties = PopupProperties(focusable = true)
     ) {
+        val theme = NeviaTheme.current
         Column(
             Modifier
                 .width(180.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF))))
+                .background(Brush.verticalGradient(listOf(theme.cardTop, theme.cardBottom)))
                 .border(1.5.dp, CardBorder, RoundedCornerShape(22.dp))
                 .padding(vertical = 6.dp)
         ) {
