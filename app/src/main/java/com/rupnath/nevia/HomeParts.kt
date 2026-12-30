@@ -35,13 +35,6 @@ private val homeGlassTop = Color(0x991B0B45)
 private val homeGlassBottom = Color(0x66120833)
 private val purple = Brush.verticalGradient(listOf(Color(0xFF906CEB), Color(0xFF5731D9)))
 
-// पुराने हल्के background के रंग (Files, Chat, Create आदि screens के लिए)
-private val lightViolet = Color(0xFF906CEB)
-private val lightRoyal = Color(0xFF5731D9)
-private val lightCyan = Color(0xFF5A99F2)
-private val lightPink = Color(0xFFC575F0)
-private val lightPeri = Color(0xFF695DE4)
-
 // Home का गहरा काँच: पारदर्शी बैंगनी सतह, चमकती pink-blue किनारी
 fun Modifier.homeGlass(radius: Int): Modifier {
     val shape = RoundedCornerShape(radius.dp)
@@ -56,7 +49,7 @@ fun Modifier.homeGlass(radius: Int): Modifier {
         )
 }
 
-// Home का गहरा अंतरिक्ष background (onboarding जैसा)
+// पूरे ऐप का एक ही गहरा अंतरिक्ष background (onboarding जैसा)
 fun Modifier.homeBackground(): Modifier = this
     .background(
         Brush.verticalGradient(
@@ -77,49 +70,8 @@ fun Modifier.homeBackground(): Modifier = this
         glow(0f, 0.6f, SpacePink.copy(alpha = 0.2f))
     }
 
-// Files, Chat, Create आदि screens का हल्का lavender background (पहले जैसा)
-fun Modifier.neviaBackground(): Modifier = this
-    .background(
-        Brush.verticalGradient(
-            listOf(Color(0xFFD4CFF7), Color(0xFFE6E2FB), Color(0xFFC6B7F4), Color(0xFFD4CFF7))
-        )
-    )
-    .drawBehind {
-        fun glow(x: Float, y: Float, color: Color) {
-            val center = Offset(size.width * x, size.height * y)
-            val radius = size.width * 0.55f
-            drawCircle(
-                Brush.radialGradient(listOf(color, Color.Transparent), center, radius),
-                radius, center
-            )
-        }
-        fun wave(y: Float, colors: List<Color>) {
-            val path = Path().apply {
-                moveTo(0f, size.height * y)
-                cubicTo(
-                    size.width * 0.3f, size.height * (y + 0.12f),
-                    size.width * 0.65f, size.height * (y - 0.1f),
-                    size.width, size.height * (y - 0.06f)
-                )
-                lineTo(size.width, size.height * (y + 0.08f))
-                cubicTo(
-                    size.width * 0.6f, size.height * (y + 0.02f),
-                    size.width * 0.3f, size.height * (y + 0.2f),
-                    0f, size.height * (y + 0.09f)
-                )
-                close()
-            }
-            drawPath(path, Brush.horizontalGradient(colors))
-            drawPath(path, Color.White.copy(alpha = 0.55f), style = Stroke(1.dp.toPx()))
-        }
-        glow(0f, 0f, lightViolet.copy(alpha = 0.4f))
-        glow(1f, 1f, lightRoyal.copy(alpha = 0.3f))
-        glow(0f, 0.55f, lightCyan.copy(alpha = 0.3f))
-        glow(1f, 0.4f, lightPink.copy(alpha = 0.3f))
-        wave(0.29f, listOf(Color.White.copy(alpha = 0.3f), lightViolet.copy(alpha = 0.3f)))
-        wave(0.47f, listOf(lightPeri.copy(alpha = 0.3f), lightPink.copy(alpha = 0.4f)))
-        wave(0.78f, listOf(lightViolet.copy(alpha = 0.25f), Color.White.copy(alpha = 0.4f)))
-    }
+// Files, Chat, Create आदि screens भी वही गहरा background लेती हैं, ताकि पूरा ऐप एक जैसा रहे
+fun Modifier.neviaBackground(): Modifier = this.homeBackground()
 
 @Composable
 private fun GlassButton(icon: ImageVector, label: String, onClick: () -> Unit) {
