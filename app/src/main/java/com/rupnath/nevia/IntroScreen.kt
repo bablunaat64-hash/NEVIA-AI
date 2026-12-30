@@ -4,6 +4,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -14,27 +16,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
-private data class IntroPage(val audio: Int, val caption: String)
 private data class IntroFeature(val label: String, val icon: ImageVector, val angle: Double)
 
-private val introPages = listOf(
-    IntroPage(R.raw.onboard_wakeup, "I... am listening, Boss!"),
-    IntroPage(R.raw.onboard_intro, "Hello, Boss! I am NEVIA.\nYour AI Phone Companion."),
-    IntroPage(R.raw.onboard_features, "I can handle it all, Boss!")
+private val introAudio = listOf(R.raw.onboard_wakeup, R.raw.onboard_intro, R.raw.onboard_features)
+private val introCaptions = listOf(
+    "I... am listening, Boss!",
+    "Hello, Boss! I am NEVIA.\nYour AI Phone Companion.",
+    "I can handle it all, Boss!"
 )
 
-// क्रम आवाज़ वाला है, angle इमेज वाली जगह के हिसाब से
+// क्रम आवाज़ वाला है
 private val introFeatures = listOf(
     IntroFeature("Call", Icons.Filled.Call, -90.0),
     IntroFeature("Message", Icons.Filled.Chat, -45.0),
@@ -46,109 +47,107 @@ private val introFeatures = listOf(
     IntroFeature("Alarm", Icons.Filled.Notifications, 180.0)
 )
 
+private val IntroText = Color(0xFFCFE4FF)
+
+// stage: 0 = touch, 1-3 = आवाज़, 4 = आखिरी screen
 @Composable
 fun IntroScreen(onFinish: () -> Unit) {
-    var page by rememberSaveable { mutableIntStateOf(0) }
+    var stage by rememberSaveable { mutableIntStateOf(0) }
     var muted by rememberSaveable { mutableStateOf(false) }
-    var replay by remember { mutableIntStateOf(0) }
-    val voice = rememberOnboardVoice(introPages[page].audio, muted, replay)
-    val isFeatures = page == 2
+    val time = rememberIntroTime()
+    val voice = if (stage in 1..3) rememberOnboardVoice(introAudio[stage - 1], muted, 0) else null
+    val progress = voice?.progress ?: 0f
 
-    fun next() {
-        if (page < introPages.lastIndex) page++ else onFinish()
-    }
-    LaunchedEffect(voice, voice.done) {
-        if (voice.done) {
-            delay(500)
-            next()
+    LaunchedEffect(stage, voice?.done) {
+        if (voice?.done == true) {
+            delay(700)
+            stage++
         }
     }
 
-    val wake by animateFloatAsState(
-        if (page > 0 || voice.progress > 0.05f) 1f else 0.25f, tween(900), label = "wake"
-    )
-    val captionAlpha by animateFloatAsState(if (voice.done) 0f else 1f, tween(400), label = "fade")
+    val power by animateFloatAsState(if (stage > 0) 1f else 0.2f, tween(1500), label = "power")
+    val bloom by animateFloatAsState(if (stage == 2 || stage == 3) 1f else 0f, tween(2000), label = "bloom")
+    val ending by animateFloatAsState(if (stage == 4) 1f else 0f, tween(1400), label = "end")
 
-    OnboardBackground {
+    Box(Modifier.fillMaxSize()) {
+        IntroSky(Modifier.fillMaxSize(), time)
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 IconButton(onClick = { muted = !muted }) {
                     Icon(
                         if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                        "Sound", tint = OnboardLavender
+                        "Sound", tint = IntroText
                     )
-                }
-                TextButton(onClick = onFinish) {
-                    Text("Skip", color = OnboardPurple, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.weight(1f))
-            Box(Modifier.size(340.dp), contentAlignment = Alignment.Center) {
-                OnboardOrb(
-                    modifier = Modifier.size(if (isFeatures) 200.dp else 340.dp),
-                    power = wake,
-                    nameSize = if (isFeatures) 24 else 40
-                )
-                if (isFeatures) {
-                    introFeatures.forEachIndexed { i, f ->
-                        // समय अनुमानित है: नाम आवाज़ के पहले 70% हिस्से में
-                        val shown = voice.progress >= 0.02f + i * 0.085f
-                        val p by animateFloatAsState(if (shown) 1f else 0f, tween(450), label = f.label)
-                        val a = Math.toRadians(f.angle)
-                        Column(
-                            modifier = Modifier
-                                .offset(
-                                    x = (128 * p * cos(a)).toFloat().dp,
-                                    y = (128 * p * sin(a)).toFloat().dp
-                                )
-                                .width(88.dp)
-                                .alpha(p),
-                            horizontalAlignment = Alignment.CenterHorizontally
+            Box(
+                Modifier.size(340.dp).clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = stage == 0
+                ) { stage = 1 },
+                contentAlignment = Alignment.Center
+            ) {
+                IntroSun(Modifier.fillMaxSize(), power, bloom, time)
+                introFeatures.forEachIndexed { i, f ->
+                    val shown = stage == 3 && progress >= 0.02f + i * 0.085f
+                    val p by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = f.label)
+                    val a = Math.toRadians(f.angle)
+                    Column(
+                        Modifier
+                            .offset((128 * p * cos(a)).toFloat().dp, (128 * p * sin(a)).toFloat().dp)
+                            .width(88.dp)
+                            .alpha(p),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            Modifier
+                                .size(46.dp)
+                                .background(Color(0xE60A1330), CircleShape)
+                                .border(1.dp, Color(0xFF4FA8FF), CircleShape),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(52.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.radialGradient(listOf(Color(0xFF6D2BF0), OnboardPurple)))
-                                    .border(2.dp, Brush.linearGradient(listOf(OnboardPink, OnboardBlue)), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(f.icon, null, tint = Color.White, modifier = Modifier.size(28.dp))
-                            }
-                            Text(f.label, color = OnboardLavender, fontSize = 12.sp, maxLines = 1, fontWeight = FontWeight.Bold)
+                            Icon(f.icon, null, tint = IntroText, modifier = Modifier.size(22.dp))
                         }
+                        Text(f.label, color = IntroText, fontSize = 11.sp, maxLines = 1)
                     }
                 }
             }
-            Box(
-                Modifier.fillMaxWidth().height(100.dp).alpha(captionAlpha),
-                contentAlignment = Alignment.Center
-            ) {
-                val progress = if (isFeatures) (voice.progress - 0.72f) / 0.22f else voice.progress * 1.2f
-                OnboardCaption(introPages[page].caption, progress)
+            Box(Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
+                when (stage) {
+                    0 -> IntroLine("Touch the light")
+                    4 -> Column(
+                        Modifier.alpha(ending),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("N E V I A", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Light)
+                        Spacer(Modifier.height(12.dp))
+                        IntroLine("Your AI. Your voice.")
+                    }
+                    else -> {
+                        val typed = if (stage == 3) (progress - 0.72f) / 0.22f else progress * 1.2f
+                        val text = introCaptions[stage - 1]
+                        IntroLine(text.take((typed * text.length).toInt().coerceIn(0, text.length)))
+                    }
+                }
             }
             Spacer(Modifier.weight(1f))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { replay++ }) {
-                    Icon(Icons.Filled.Refresh, "Replay", tint = OnboardLavender)
-                }
-                Button(
-                    onClick = { next() },
-                    colors = ButtonDefaults.buttonColors(containerColor = OnboardPurple)
-                ) {
-                    Text("Next", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.height(56.dp), contentAlignment = Alignment.Center) {
+                if (stage == 4) {
+                    OutlinedButton(onClick = onFinish, modifier = Modifier.alpha(ending)) {
+                        Text("Let's get started  →", color = IntroText, fontSize = 16.sp)
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun IntroLine(text: String) {
+    Text(text, color = IntroText, fontSize = 20.sp, lineHeight = 28.sp, textAlign = TextAlign.Center)
 }
