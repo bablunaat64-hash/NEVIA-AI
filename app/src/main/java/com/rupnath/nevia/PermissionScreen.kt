@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,19 +28,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -149,6 +145,24 @@ private fun advancedIntent(context: Context, i: Int): Intent {
     }
 }
 
+private fun aboutFor(name: String): String = when (name) {
+    "Microphone" -> "So you can talk to NEVIA. Required."
+    "Notifications" -> "Keeps NEVIA running in the background."
+    "Camera" -> "Take photos and see what you show."
+    "Phone Calls" -> "Make calls for you."
+    "Contacts" -> "Find people by name."
+    "SMS" -> "Send and read text messages."
+    "Location" -> "Weather and directions."
+    "Gallery & Files" -> "Find your photos and files."
+    "Call Handling" -> "Answer and manage calls."
+    "Bluetooth" -> "Use your earphones and speakers."
+    "Battery Optimization" -> "Stay awake when the screen is off."
+    "Display Over Other Apps" -> "Show NEVIA on top of other apps."
+    "Notification Access" -> "Read messages and caller alerts."
+    "Accessibility Service" -> "Open apps and tap for you."
+    else -> "Call NEVIA with the power button."
+}
+
 @Composable
 fun PermissionScreen(onDone: () -> Unit) {
     val context = LocalContext.current
@@ -157,9 +171,7 @@ fun PermissionScreen(onDone: () -> Unit) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     var step by rememberSaveable { mutableIntStateOf(-1) }
     var waiting by rememberSaveable { mutableStateOf(false) }
-    var goNext by rememberSaveable { mutableStateOf(false) }
     var muted by rememberSaveable { mutableStateOf(false) }
-    var replay by remember { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
     var help by remember { mutableStateOf(false) }
     val blocked = remember { mutableStateListOf<String>() }
@@ -192,10 +204,6 @@ fun PermissionScreen(onDone: () -> Unit) {
         val size = if (page == 0) basics.size else advancedList.size
         if (step >= size) {
             step = -1
-            if (goNext) {
-                goNext = false
-                if (page == 0) page = 1 else onDone()
-            }
             return@LaunchedEffect
         }
         if (page == 0) {
@@ -236,88 +244,78 @@ fun PermissionScreen(onDone: () -> Unit) {
     // आवाज़ की file न हो तो सिर्फ़ text दिखेगा
     val voiceName = if (page == 0) "onboard_basic" else "onboard_advanced"
     val res = context.resources.getIdentifier(voiceName, "raw", context.packageName)
-    val voice = if (res != 0) rememberOnboardVoice(res, muted, replay) else null
+    val voice = if (res != 0) rememberOnboardVoice(res, muted, 0) else null
 
     val states = remember(refresh, step, page) {
         if (page == 0) basics.map { basicOk(context, it) }
         else advancedList.indices.map { advancedOk(context, it) }
     }
 
+    // आवाज़ चलते समय music धीमा
+    KeyMusic(muted, if (voice != null && !voice.done) 0.18f else 0.55f)
+
     // हर page ऊपर से शुरू हो
     val scroll = key(page) { rememberScrollState() }
+    val micOk = remember(refresh, step) { hasMicPermission(context) }
+    val allOk = states.all { it }
 
-    OnboardBackground {
+    KeySpaceBackground(allOk, if (page == 0) Color(0xFF007F9E) else Color(0xFF9E2A7A)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 20.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(Modifier.fillMaxWidth()) {
-                PermMute(muted) { muted = !muted }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                KeyMuteButton(muted, SpaceText) { muted = !muted }
             }
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(scroll),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                OnboardOrb(
-                    modifier = Modifier.fillMaxWidth().height(150.dp),
-                    power = 1f,
-                    nameSize = 14
-                )
-                Spacer(Modifier.height(8.dp))
-                OnboardCaption(
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
+                KeyCaption(
                     if (page == 0) BASIC_TEXT else ADVANCED_TEXT,
-                    voice?.progress ?: 1f
+                    voice?.progress ?: 1f,
+                    if (page == 0) listOf("permissions", "calls, messages") else listOf("more access"),
+                    size = if (page == 0) 22 else 26
                 )
                 Spacer(Modifier.height(12.dp))
+                Text(
+                    if (page == 0) "Tap Allow all. Android will ask one by one. Only the microphone is required."
+                    else "Tap a card marked Pending. Its Settings screen opens; switch it on and come back.",
+                    color = SpaceSoft,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+                Spacer(Modifier.height(14.dp))
 
                 if (page == 0) {
                     basics.forEachIndexed { i, item ->
                         val ok = states.getOrElse(i) { false }
-                        val status = when {
-                            ok -> "On"
-                            item.name in blocked -> "Settings में चालू करें"
-                            else -> "Allow"
-                        }
-                        PermRow(item.name, status, ok) {
-                            if (ok || step >= 0) return@PermRow
-                            if (item.name in blocked) {
-                                settingsLauncher.launch(appPage(context))
-                            } else {
-                                goNext = false
-                                step = 0
-                            }
+                        val off = item.name in blocked
+                        PermCard(item.name, if (off) "Open Settings" else "Pending", ok) {
+                            if (ok || step >= 0) return@PermCard
+                            if (off) settingsLauncher.launch(appPage(context)) else step = 0
                         }
                     }
                 } else {
                     advancedList.forEachIndexed { i, name ->
                         val ok = states.getOrElse(i) { false }
-                        PermRow(name, if (ok) "On" else "Allow", ok) {
-                            if (!ok && step < 0) {
-                                goNext = false
-                                step = 0
-                            }
+                        PermCard(name, "Pending", ok) {
+                            if (!ok && step < 0) step = 0
                         }
                     }
                     Text(
-                        "Restricted settings help",
-                        color = OnboardBlue,
+                        "Switch greyed out?  How to fix ▾",
+                        color = SpacePink,
                         fontSize = 13.sp,
-                        modifier = Modifier
-                            .clickable { help = !help }
-                            .padding(8.dp)
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { help = !help }.padding(8.dp)
                     )
                     if (help) {
                         Text(
                             "यहाँ दबाएँ → App info खुलेगा → ऊपर ⋮ → Allow restricted settings",
-                            color = OnboardLavender,
+                            color = SpaceText,
                             fontSize = 13.sp,
-                            textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .clickable {
                                     if (step < 0) settingsLauncher.launch(appPage(context))
@@ -328,80 +326,43 @@ fun PermissionScreen(onDone: () -> Unit) {
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier.size(48.dp).clickable { replay++ },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("↺", color = OnboardLavender, fontSize = 32.sp)
-                }
-                Spacer(Modifier.weight(1f))
-                if (page == 1) {
-                    Text(
-                        "Skip",
-                        color = OnboardLavender,
-                        fontSize = 16.sp,
-                        modifier = Modifier
-                            .clickable {
-                                step = -1
-                                onDone()
-                            }
-                            .padding(16.dp)
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Brush.horizontalGradient(listOf(OnboardPurple, OnboardBlue)))
-                        .clickable {
-                            if (step < 0) {
-                                goNext = true
-                                step = 0
-                            }
-                        }
-                        .padding(horizontal = 36.dp, vertical = 13.dp)
-                ) {
-                    Text("Next", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PermMute(muted: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier.size(48.dp).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(Modifier.size(26.dp)) {
-            val w = size.width
-            val h = size.height
-            val speaker = Path().apply {
-                moveTo(w * 0.05f, h * 0.35f)
-                lineTo(w * 0.25f, h * 0.35f)
-                lineTo(w * 0.52f, h * 0.12f)
-                lineTo(w * 0.52f, h * 0.88f)
-                lineTo(w * 0.25f, h * 0.65f)
-                lineTo(w * 0.05f, h * 0.65f)
-                close()
-            }
-            drawPath(speaker, OnboardLavender)
-            val line = 2.5.dp.toPx()
-            if (muted) {
-                drawLine(OnboardLavender, Offset(w * 0.65f, h * 0.35f), Offset(w * 0.95f, h * 0.65f), line, StrokeCap.Round)
-                drawLine(OnboardLavender, Offset(w * 0.95f, h * 0.35f), Offset(w * 0.65f, h * 0.65f), line, StrokeCap.Round)
+            Spacer(Modifier.height(10.dp))
+            if (page == 0) {
+                KeyPill(
+                    if (allOk) "✓   All allowed" else "✓   Allow all",
+                    Brush.horizontalGradient(listOf(Color(0xFFC800F0), Color(0xFF5A10E0), Color(0xFF0090FF))),
+                    onClick = { if (!allOk && step < 0) step = 0 }
+                )
+                Spacer(Modifier.height(10.dp))
+                // microphone मिलते ही आगे का button चालू
+                KeyPill(
+                    "→   Continue",
+                    Brush.horizontalGradient(listOf(Color(0x66401090), Color(0x66102890))),
+                    enabled = micOk,
+                    onClick = {
+                        if (step < 0) page = 1
+                    }
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (micOk) "Microphone is on. You can continue."
+                    else "Continue unlocks once the microphone is allowed.",
+                    color = SpaceSoft,
+                    fontSize = 11.sp
+                )
             } else {
-                drawArc(
-                    OnboardLavender, -45f, 90f, false,
-                    topLeft = Offset(w * 0.3f, h * 0.2f),
-                    size = Size(w * 0.6f, h * 0.6f),
-                    style = Stroke(line, cap = StrokeCap.Round)
+                KeyPill(
+                    "✓   Done",
+                    Brush.horizontalGradient(listOf(Color(0xFFC800F0), Color(0xFF5A10E0), Color(0xFF0090FF))),
+                    onClick = {
+                        step = -1
+                        onDone()
+                    }
                 )
             }
+            Spacer(Modifier.height(12.dp))
+            KeyDots(current = if (page == 0) 2 else 3)
+            Spacer(Modifier.height(4.dp))
         }
     }
 }
@@ -429,25 +390,39 @@ private fun PermIcon(name: String, color: Color) {
 }
 
 @Composable
-private fun PermRow(name: String, status: String, ok: Boolean, onClick: () -> Unit) {
-    val color = if (ok) OnboardBlue else OnboardPurple
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PermIcon(name, color)
-            Spacer(Modifier.width(14.dp))
-            Text(
-                name,
-                color = OnboardLavender,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(status, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+private fun PermCard(name: String, status: String, ok: Boolean, onClick: () -> Unit) {
+    val accent = if (ok) SpaceBlue else SpacePink
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .clip(shape)
+            .background(SpaceCard)
+            .border(1.dp, accent.copy(alpha = 0.45f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PermIcon(name, accent)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name, color = SpaceText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(aboutFor(name), color = SpaceSoft, fontSize = 12.sp, lineHeight = 16.sp)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x335B1FE0)))
+        Spacer(Modifier.width(8.dp))
+        if (ok) {
+            Text("✓", color = accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        } else {
+            Text(
+                status,
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .border(1.dp, accent, RoundedCornerShape(50))
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
+            )
+        }
     }
 }
