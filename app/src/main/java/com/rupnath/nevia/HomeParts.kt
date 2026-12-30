@@ -27,69 +27,41 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.*
 
-private val royal = Color(0xFF5731D9)
-private val navy = Color(0xFF1B1C6B)
-private val periwinkle = Color(0xFF695DE4)
-private val violet = Color(0xFF906CEB)
-private val pink = Color(0xFFC575F0)
-private val cyan = Color(0xFF5A99F2)
-private val purple = Brush.verticalGradient(listOf(violet, royal))
+// Lavender (theme 0) के पुराने रंग, बाकी theme के रंग NeviaTheme से
+private val original: Boolean get() = NeviaTheme.current.id == 0
+private val royal: Color get() = if (original) Color(0xFF5731D9) else NeviaTheme.current.primary
+private val navy: Color get() = if (original) Color(0xFF1B1C6B) else NeviaTheme.current.text
+private val violet: Color get() = if (original) Color(0xFF906CEB) else NeviaTheme.current.accent
+private val pink: Color get() = if (original) Color(0xFFC575F0) else NeviaTheme.current.accent
+private val purple: Brush get() = Brush.verticalGradient(listOf(violet, royal))
 
-// Home का frosted glass: हल्की सतह, पतली सफ़ेद किनारी, बैंगनी छाया
+// Home का frosted glass
 fun Modifier.homeGlass(radius: Int): Modifier {
     val shape = RoundedCornerShape(radius.dp)
+    val theme = NeviaTheme.current
+    val fill = if (original) listOf(Color(0xFFFAF9FF), Color(0xFFE4DFFB), Color(0xFFD9D2F8))
+    else listOf(theme.cardTop, theme.cardBottom, theme.cardBottom)
+    val edge = if (original) listOf(Color.White, Color(0x99FFFFFF), Color(0xFFC6B7F4))
+    else listOf(theme.border, theme.border.copy(alpha = 0.6f), theme.border.copy(alpha = 0.3f))
     return this
         .shadow(10.dp, shape, clip = false, ambientColor = royal, spotColor = royal)
         .clip(shape)
-        .background(
-            Brush.linearGradient(listOf(Color(0xFFFAF9FF), Color(0xFFE4DFFB), Color(0xFFD9D2F8)))
-        )
-        .border(1.5.dp, Brush.linearGradient(listOf(Color.White, Color(0x99FFFFFF), Color(0xFFC6B7F4))), shape)
+        .background(Brush.linearGradient(fill))
+        .border(1.5.dp, Brush.linearGradient(edge), shape)
 }
 
-// lavender background, कोनों की चमक और लहरें
-fun Modifier.neviaBackground(): Modifier = this
-    .background(
-        Brush.verticalGradient(
-            listOf(Color(0xFFD4CFF7), Color(0xFFE6E2FB), Color(0xFFC6B7F4), Color(0xFFD4CFF7))
-        )
-    )
-    .drawBehind {
-        fun glow(x: Float, y: Float, color: Color) {
-            val center = Offset(size.width * x, size.height * y)
-            val radius = size.width * 0.55f
-            drawCircle(
-                Brush.radialGradient(listOf(color, Color.Transparent), center, radius),
-                radius, center
-            )
-        }
-        fun wave(y: Float, colors: List<Color>) {
-            val path = Path().apply {
-                moveTo(0f, size.height * y)
-                cubicTo(
-                    size.width * 0.3f, size.height * (y + 0.12f),
-                    size.width * 0.65f, size.height * (y - 0.1f),
-                    size.width, size.height * (y - 0.06f)
-                )
-                lineTo(size.width, size.height * (y + 0.08f))
-                cubicTo(
-                    size.width * 0.6f, size.height * (y + 0.02f),
-                    size.width * 0.3f, size.height * (y + 0.2f),
-                    0f, size.height * (y + 0.09f)
-                )
-                close()
-            }
-            drawPath(path, Brush.horizontalGradient(colors))
-            drawPath(path, Color.White.copy(alpha = 0.55f), style = Stroke(1.dp.toPx()))
-        }
-        glow(0f, 0f, violet.copy(alpha = 0.4f))
-        glow(1f, 1f, royal.copy(alpha = 0.3f))
-        glow(0f, 0.55f, cyan.copy(alpha = 0.3f))
-        glow(1f, 0.4f, pink.copy(alpha = 0.3f))
-        wave(0.29f, listOf(Color.White.copy(alpha = 0.3f), violet.copy(alpha = 0.3f)))
-        wave(0.47f, listOf(periwinkle.copy(alpha = 0.3f), pink.copy(alpha = 0.4f)))
-        wave(0.78f, listOf(violet.copy(alpha = 0.25f), Color.White.copy(alpha = 0.4f)))
+// background और लहरें (design NeviaWaves.kt में)
+fun Modifier.neviaBackground(): Modifier {
+    val theme = NeviaTheme.current
+    val colors = if (original) {
+        listOf(Color(0xFFD4CFF7), Color(0xFFE6E2FB), Color(0xFFC6B7F4), Color(0xFFD4CFF7))
+    } else {
+        listOf(theme.background, theme.soft, theme.background, theme.background)
     }
+    return this
+        .background(Brush.verticalGradient(colors))
+        .drawBehind { drawNeviaWaves(theme) }
+}
 
 @Composable
 private fun GlassButton(icon: ImageVector, label: String, onClick: () -> Unit) {
@@ -224,17 +196,21 @@ fun ChatBar(
         return
     }
 
+    val theme = NeviaTheme.current
+    val addColors = if (original) listOf(Color.White, Color(0xFFD4CFF7))
+    else listOf(theme.cardTop, theme.cardBottom)
+
     Row(
         Modifier.fillMaxWidth().height(58.dp).homeGlass(29).padding(horizontal = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // + (Add) असली vector icon, हल्के lavender गोल बटन में
+        // + (Add) बटन
         Box(
             Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD4CFF7))))
-                .border(1.5.dp, Color.White, CircleShape)
+                .background(Brush.verticalGradient(addColors))
+                .border(1.5.dp, if (theme.dark) theme.border else Color.White, CircleShape)
                 .clickable(onClick = onAttach),
             contentAlignment = Alignment.Center
         ) { Icon(Icons.Rounded.Add, "फ़ाइल जोड़ें", tint = royal) }
