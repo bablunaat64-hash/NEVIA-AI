@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -201,6 +202,7 @@ fun AssistantScreen(
     if (about) {
         AlertDialog(
             onDismissRequest = { about = false },
+            containerColor = NeviaTheme.current.cardTop,
             title = { Text("क्या है Personality Mode?", color = Plum, fontSize = 18.sp) },
             text = { Text("$ABOUT_MODES\n\nलहजा बदलने के लिए ऊपर वाले कार्ड को दबाएँ।", color = Plum) },
             confirmButton = {
@@ -212,6 +214,7 @@ fun AssistantScreen(
     if (customize) {
         AlertDialog(
             onDismissRequest = { customize = false },
+            containerColor = NeviaTheme.current.cardTop,
             title = { Text(active.title, color = Plum, fontSize = 18.sp) },
             text = {
                 Column {
@@ -247,11 +250,12 @@ private const val ABOUT_MODES =
 
 private fun Modifier.softCard(radius: Int): Modifier {
     val shape = RoundedCornerShape(radius.dp)
+    val theme = NeviaTheme.current
     return this
         .shadow(6.dp, shape, clip = false, ambientColor = DeepPink, spotColor = DeepPink)
         .clip(shape)
-        .background(Brush.verticalGradient(listOf(Color(0xFFFBF9FF), Color(0xFFE9E3FF))))
-        .border(2.dp, Color.White, shape)
+        .background(Brush.verticalGradient(listOf(theme.cardTop, theme.cardBottom)))
+        .border(2.dp, CardBorder, shape)
 }
 
 @Composable
@@ -290,22 +294,27 @@ private fun InfinityOrb(modifier: Modifier) {
         fun oval(w: Float, h: Float, y: Float, color: Color) =
             drawOval(color, Offset(cx - w * u / 2f, (y - h / 2f) * u), Size(w * u, h * u))
         oval(104f, 16f, 90f, Color.White.copy(alpha = 0.55f))
-        oval(82f, 12f, 86f, Color(0xFFB9A6FF))
-        oval(60f, 8f, 83f, Color(0xFFF1ECFF))
+        oval(82f, 12f, 86f, lerp(NeonPink, Color.White, 0.4f))
+        oval(60f, 8f, 83f, lerp(NeonPink, Color.White, 0.85f))
         val r = 39f * u
         drawCircle(
             Brush.radialGradient(
-                listOf(Color(0x99C45CFF), Color.Transparent), Offset(cx, cy), r * 1.35f
+                listOf(NeonPink.copy(alpha = 0.6f), Color.Transparent), Offset(cx, cy), r * 1.35f
             ),
             r * 1.35f, Offset(cx, cy)
         )
         drawCircle(
             Brush.radialGradient(
-                listOf(Color(0xFF12064A), Color(0xFF210A72), Color(0xFF7A2BE8)), Offset(cx, cy), r
+                listOf(
+                    lerp(DeepPurple, Color.Black, 0.7f),
+                    lerp(DeepPurple, Color.Black, 0.45f),
+                    DeepPink
+                ),
+                Offset(cx, cy), r
             ),
             r, Offset(cx, cy)
         )
-        drawCircle(Color(0xFFD9C6FF), r, Offset(cx, cy), style = Stroke(1.2f * u))
+        drawCircle(lerp(NeonPink, Color.White, 0.65f), r, Offset(cx, cy), style = Stroke(1.2f * u))
 
         val w = 27f * u
         val h = 15f * u
@@ -317,7 +326,7 @@ private fun InfinityOrb(modifier: Modifier) {
             cubicTo(cx + w, cy + h, cx + w * 0.45f, cy + h, cx, cy)
         }
         val glow = Brush.horizontalGradient(
-            listOf(Color(0xFFFF35D6), Color(0xFF9B5CFF), Color(0xFF12C8FF)), cx - w, cx + w
+            listOf(NeonPink, DeepPink, CyanAccent), cx - w, cx + w
         )
         drawPath(sign, glow, alpha = 0.3f, style = Stroke(10f * u, cap = StrokeCap.Round))
         drawPath(sign, glow, style = Stroke(5f * u, cap = StrokeCap.Round))
@@ -326,7 +335,7 @@ private fun InfinityOrb(modifier: Modifier) {
         listOf(-12f, 11f).forEach { angle ->
             rotate(angle, Offset(cx, cy)) {
                 drawOval(
-                    Brush.horizontalGradient(listOf(Color(0xFFFF6BE8), Color.White, Color(0xFF8E7BFF))),
+                    Brush.horizontalGradient(listOf(NeonPink, Color.White, DeepPink)),
                     Offset(cx - 60f * u, cy - 16f * u),
                     Size(120f * u, 32f * u),
                     style = Stroke(1.1f * u)
@@ -439,11 +448,18 @@ private fun ActiveIcon(id: String) {
     }
     Canvas(
         Modifier.size(48.dp).clip(CircleShape)
-            .background(Brush.radialGradient(listOf(Color(0xFF3B0A7A), Color(0xFF17054A))))
-            .border(2.dp, Color(0xFFC04BF0), CircleShape)
+            .background(
+                Brush.radialGradient(
+                    listOf(
+                        lerp(DeepPurple, Color.Black, 0.45f),
+                        lerp(DeepPurple, Color.Black, 0.7f)
+                    )
+                )
+            )
+            .border(2.dp, NeonPink, CircleShape)
     ) {
         val d = size.minDimension
-        val pink = Color(0xFFFF4FD8)
+        val pink = lerp(NeonPink, Color.White, 0.2f)
         val line = Stroke(d * 0.055f)
         heart(center.x - d * 0.08f, center.y, d * 0.5f, pink, line)
         heart(center.x + d * 0.18f, center.y + d * 0.1f, d * 0.3f, pink, line)
