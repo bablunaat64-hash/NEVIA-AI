@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -457,7 +458,6 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                         Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF))))
                             .border(1.5.dp, CardBorder, CircleShape)
                             .clickable { attachOpen = true },
                         contentAlignment = Alignment.Center
@@ -498,7 +498,7 @@ fun ChatScreen(onBack: () -> Unit, onKey: () -> Unit) {
                         Modifier
                             .size(46.dp)
                             .clip(CircleShape)
-                            .background(Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8))))
+                            .background(Brush.verticalGradient(listOf(DeepPink, lerp(DeepPink, Color.Black, 0.25f))))
                             .clickable { send() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -571,17 +571,19 @@ private fun ChatItem(
             Spacer(Modifier.height(4.dp))
         }
         if (m.text.isNotEmpty()) {
+            val bubble = if (m.fromUser) {
+                Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.verticalGradient(listOf(DeepPink, lerp(DeepPink, Color.Black, 0.25f)))
+                    )
+            } else {
+                Modifier.glass(18)
+            }
             Box(
                 Modifier
                     .widthIn(max = 300.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(
-                        if (m.fromUser) {
-                            Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8)))
-                        } else {
-                            Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF)))
-                        }
-                    )
+                    .then(bubble)
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Text(
@@ -728,7 +730,9 @@ private fun HistoryScreen(onClose: () -> Unit) {
         Dialog(onDismissRequest = { toDelete = null }) {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                    .background(Color.White).padding(20.dp)
+                    .neviaBackground()
+                    .border(1.5.dp, CardBorder, RoundedCornerShape(22.dp))
+                    .padding(20.dp)
             ) {
                 Text("पक्का मिटाएँ?", color = Plum, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -752,7 +756,9 @@ private fun HistoryScreen(onClose: () -> Unit) {
         Dialog(onDismissRequest = { newName = null }) {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                    .background(Color.White).padding(20.dp)
+                    .neviaBackground()
+                    .border(1.5.dp, CardBorder, RoundedCornerShape(22.dp))
+                    .padding(20.dp)
             ) {
                 Text("नया नाम", color = SoftText, fontSize = 12.sp)
                 BasicTextField(
