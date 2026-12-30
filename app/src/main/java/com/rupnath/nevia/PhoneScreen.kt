@@ -6,9 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.media.MediaPlayer
 import android.os.Environment
 import android.os.StatFs
 import android.provider.Settings
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,10 +27,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -37,20 +43,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private class PhoneApp(val name: String, val icon: ImageBitmap, val game: Boolean)
 
 private class PhoneData(
-    val apps: List<PhoneApp>,          // download किए हुए ऐप
+    val apps: List<PhoneApp>,            // download किए हुए ऐप
     val top: List<Pair<PhoneApp, Long>>, // इस हफ़्ते के 3, मिनट के साथ
     val game: PhoneApp?,
     val access: Boolean
+)
+
+private class Placed(
+    val index: Int,
+    val x: Float,
+    val y: Float,
+    val depth: Float,
+    val ease: Float
 )
 
 @Suppress("DEPRECATION")
@@ -96,6 +112,15 @@ private fun gb(bytes: Long) = "%.1f GB".format(bytes / 1073741824.0)
 private fun timeText(minutes: Long) =
     if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
 
+private fun beep(context: Context) {
+    val id = context.resources.getIdentifier("beep", "raw", context.packageName)
+    if (id == 0) return
+    MediaPlayer.create(context, id)?.apply {
+        setOnCompletionListener { release() }
+        start()
+    }
+}
+
 /** stage: 0 apps, 1 गिनती, 2 top 3, 3 सबसे पसंदीदा, 4 game, 5 phone */
 @Composable
 fun PhoneScreen(onDone: () -> Unit) {
@@ -107,7 +132,12 @@ fun PhoneScreen(onDone: () -> Unit) {
     var data by remember { mutableStateOf<PhoneData?>(null) }
     var speaking by remember { mutableStateOf(false) }
     var voiceError by remember { mutableStateOf("") }
-    var run by remember { mutableIntStateOf(0) }   // रुकने के बाद दोबारा चलाने के लिए
+    var run by remember { mutableIntStateOf(0) }    // रुकने के बाद दोबारा चलाने के लिए
+    var finished by remember { mutableStateOf(false) }
+    val time = rememberIntroTime()
+    val appear = remember { Animatable(0f) }        // icons का ज़ूम होकर आना
+    val gather = remember { Animatable(0f) }        // icons का बिंदी में समाना
+
     LaunchedEffect(refresh) {
         data = withContext(Dispatchers.IO) { loadPhone(context) }
     }
@@ -136,12 +166,30 @@ fun PhoneScreen(onDone: () -> Unit) {
         }
     }
 
+    // Icons का ज़ूम और beep
+    LaunchedEffect(data?.apps?.size) {
+        val d = data ?: return@LaunchedEffect
+        if (d.apps.isEmpty()) return@LaunchedEffect
+        launch {
+            appear.animateTo(1f, tween(d.apps.size * 120 + 900, easing = LinearEasing))
+        }
+        d.apps.indices.forEach { _ ->
+            if (!muted) beep(context)
+            delay(120L)
+        }
+    }
+
+    // Stage 2 पर जाते ही icons बिंदी में समाएँ
+    LaunchedEffect(stage) {
+        if (stage >= 2 && gather.value < 1f) gather.animateTo(1f, tween(900))
+    }
+
     KeyMusic(muted, if (speaking) 0.18f else 0.6f, R.raw.apps_music)
 
     val info = data
     val best = info?.top?.firstOrNull()?.first
 
-    // Gemini की आवाज़ (चुनी हुई, वरना Kore)। Free limit बचाने के लिए दो-दो lines साथ
+    // Gemini की आवाज़। दो-दो lines साथ, ताकि free limit कम खर्च हो
     LaunchedEffect(info != null, info?.top?.isEmpty(), run) {
         val d = info ?: return@LaunchedEffect
         val key = NeviaKey.load(context)
@@ -200,6 +248,15 @@ fun PhoneScreen(onDone: () -> Unit) {
             stage = 5
             say(phone, null, 5)
         }
+        finished = true
+    }
+
+    // सब बोल जाने के बाद अपने आप Welcome
+    LaunchedEffect(finished) {
+        if (finished) {
+            delay(800L)
+            onDone()
+        }
     }
 
     KeySpaceBackground(stage == 5) {
@@ -233,29 +290,40 @@ fun PhoneScreen(onDone: () -> Unit) {
             Spacer(Modifier.height(12.dp))
 
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (info != null) when (stage) {
-                    0 -> AppGlobe(info.apps)
-                    1 -> {
-                        AppGlobe(info.apps)
-                        Text("${info.apps.size}", color = Color.White, fontSize = 84.sp, fontWeight = FontWeight.Bold)
+                if (info != null) {
+                    if (stage <= 1 || gather.value < 1f) {
+                        AppGlobe(
+                            apps = info.apps,
+                            appear = { appear.value },
+                            gather = { gather.value },
+                            time = { time.value }
+                        )
                     }
-                    2 -> Column(Modifier.verticalScroll(rememberScrollState())) {
-                        info.top.forEachIndexed { i, (app, minutes) ->
-                            PhoneCard {
-                                Text("${i + 1}", color = SpacePink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(12.dp))
-                                Image(app.icon, null, Modifier.size(46.dp))
-                                Spacer(Modifier.width(12.dp))
-                                Text(app.name, color = SpaceText, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                                Text(timeText(minutes), color = SpaceSoft, fontSize = 14.sp)
+                    when (stage) {
+                        1 -> Text(
+                            "${info.apps.size}",
+                            color = Color.White,
+                            fontSize = 84.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        2 -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                            info.top.forEachIndexed { i, (app, minutes) ->
+                                PhoneCard {
+                                    Text("${i + 1}", color = SpacePink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.width(12.dp))
+                                    Image(app.icon, null, Modifier.size(46.dp))
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(app.name, color = SpaceText, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                                    Text(timeText(minutes), color = SpaceSoft, fontSize = 14.sp)
+                                }
                             }
                         }
+                        3, 4 -> {
+                            val app = if (stage == 3) best else info.game
+                            if (app != null) Image(app.icon, app.name, Modifier.size(170.dp))
+                        }
+                        5 -> PhoneDetails()
                     }
-                    3, 4 -> {
-                        val app = if (stage == 3) best else info.game
-                        if (app != null) Image(app.icon, app.name, Modifier.size(170.dp))
-                    }
-                    else -> PhoneDetails()
                 }
             }
 
@@ -277,7 +345,6 @@ fun PhoneScreen(onDone: () -> Unit) {
                 }
             }
             if (voiceError.isNotEmpty()) Text(voiceError, color = SpaceSoft, fontSize = 12.sp)
-            if (stage == 5) KeyPill("Let's go  ›", phoneFill, onClick = onDone)
             Spacer(Modifier.height(20.dp))
         }
     }
@@ -286,32 +353,72 @@ fun PhoneScreen(onDone: () -> Unit) {
 private val phoneFill
     get() = Brush.horizontalGradient(listOf(Color(0xFFC800F0), Color(0xFF5A10E0), Color(0xFF0090FF)))
 
-/** सारे ऐप के icons घूमते गोले पर */
+/** सारे ऐप के icons अलग-अलग गोल रास्तों (rings) पर घूमते हुए */
 @Composable
-private fun AppGlobe(apps: List<PhoneApp>) {
-    val time = rememberIntroTime()
+private fun AppGlobe(
+    apps: List<PhoneApp>,
+    appear: () -> Float,
+    gather: () -> Float,
+    time: () -> Float
+) {
     Canvas(Modifier.fillMaxSize()) {
         val count = apps.size
         if (count == 0) return@Canvas
-        val radius = size.minDimension * 0.42f
-        val base = (radius * 3.2f / sqrt(count + 8f)).coerceIn(22.dp.toPx(), 54.dp.toPx())
-        val turn = time.value * 0.45f
-        apps.indices.map { i ->
-            val y = 1f - 2f * (i + 0.5f) / count
-            val ring = sqrt(1f - y * y)
-            val angle = i * 2.39996f + turn
-            floatArrayOf(i.toFloat(), cos(angle) * ring, y, sin(angle) * ring)
-        }.sortedBy { it[3] }.forEach { (index, x, y, z) ->
-            val depth = (z + 1f) / 2f
-            val side = (base * (0.55f + 0.65f * depth)).toInt()
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val maxR = minOf(size.width, size.height) * 0.46f
+        val rings = minOf(6, maxOf(1, (count + 7) / 8))
+        val side = (if (count > 30) 30.dp else 40.dp).toPx()
+        val totalMs = count * 120f + 900f
+        val appearMs = appear() * totalMs
+        val g = gather()
+        val t = time()
+
+        // बीच की चमकती बिंदी, धीरे-धीरे बड़ी होती हुई
+        val dot = (appearMs / 800f).coerceIn(0f, 1f)
+        val glowR = 70.dp.toPx() * (0.4f + 0.6f * dot)
+        drawCircle(
+            Brush.radialGradient(listOf(SpacePink.copy(alpha = 0.7f * dot), Color.Transparent), Offset(cx, cy), glowR),
+            glowR,
+            Offset(cx, cy)
+        )
+        drawCircle(Color.White, 6.dp.toPx() * dot, Offset(cx, cy))
+
+        // पतले गोल रास्ते
+        for (r in 0 until rings) {
+            val rr = maxR * (0.3f + 0.7f * (r + 1f) / rings)
+            drawCircle(SpacePurple, rr, Offset(cx, cy), alpha = 0.25f, style = Stroke(1.dp.toPx()))
+        }
+
+        val placed = apps.indices.map { i ->
+            val r = i % rings
+            val slot = i / rings
+            val perRing = (count - r + rings - 1) / rings
+            val rr = maxR * (0.3f + 0.7f * (r + 1f) / rings)
+            val dir = if (r % 2 == 0) 1f else -1f
+            val angle = slot * (2f * PI.toFloat() / perRing) + dir * t * (0.10f + 0.04f * r) + r * 0.7f
+            val ex = cx + cos(angle) * rr
+            val ey = cy + sin(angle) * rr * 0.82f
+            val p = ((appearMs - i * 120f) / 900f).coerceIn(0f, 1f)
+            val ease = 1f - (1f - p) * (1f - p) * (1f - p)
+            val pull = ease * (1f - g)
+            Placed(
+                index = i,
+                x = cx + (ex - cx) * pull,
+                y = cy + (ey - cy) * pull,
+                depth = (sin(angle) + 1f) / 2f,
+                ease = pull
+            )
+        }
+
+        placed.sortedBy { it.depth }.forEach { p ->
+            if (p.ease <= 0.01f) return@forEach
+            val s = side * (0.6f + 0.4f * p.depth) * p.ease.coerceAtLeast(0.2f)
             drawImage(
-                apps[index.toInt()].icon,
-                dstOffset = IntOffset(
-                    (center.x + x * radius - side / 2f).toInt(),
-                    (center.y + y * radius - side / 2f).toInt()
-                ),
-                dstSize = IntSize(side, side),
-                alpha = 0.25f + 0.75f * depth
+                apps[p.index].icon,
+                dstOffset = IntOffset((p.x - s / 2f).toInt(), (p.y - s / 2f).toInt()),
+                dstSize = IntSize(s.toInt().coerceAtLeast(1), s.toInt().coerceAtLeast(1)),
+                alpha = (0.25f + 0.75f * p.depth) * p.ease.coerceIn(0f, 1f)
             )
         }
     }
