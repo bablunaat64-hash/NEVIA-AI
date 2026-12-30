@@ -397,8 +397,9 @@ fun HomeScreen(onKey: () -> Unit) {
         return
     }
 
+    // Home: गहरा अंतरिक्ष background
     Column(
-        Modifier.fillMaxSize().neviaBackground().statusBarsPadding().imePadding()
+        Modifier.fillMaxSize().homeBackground().statusBarsPadding().imePadding()
     ) {
         Column(
             Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)
@@ -429,9 +430,9 @@ fun HomeScreen(onKey: () -> Unit) {
             if (shownReply.isNotEmpty()) {
                 Box(
                     Modifier.fillMaxWidth().heightIn(max = if (cameraOn) 70.dp else 110.dp)
-                        .glass(20).verticalScroll(rememberScrollState()).padding(14.dp)
+                        .homeGlass(20).verticalScroll(rememberScrollState()).padding(14.dp)
                 ) {
-                    Text(shownReply, color = Plum, fontSize = 15.sp)
+                    Text(shownReply, color = SpaceText, fontSize = 15.sp)
                 }
                 Spacer(Modifier.height(10.dp))
             }
@@ -445,13 +446,13 @@ fun HomeScreen(onKey: () -> Unit) {
             }
             attached?.let { file ->
                 Row(
-                    Modifier.fillMaxWidth().glass(20).padding(start = 14.dp),
+                    Modifier.fillMaxWidth().homeGlass(20).padding(start = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(file.name, color = Plum, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text(file.name, color = SpaceText, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
                     Text(
                         "हटाएँ",
-                        color = Plum,
+                        color = SpacePink,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable { attached = null }.padding(14.dp)
@@ -498,7 +499,7 @@ fun HomeScreen(onKey: () -> Unit) {
     )
 }
 
-// गोले के दोनों तरफ़ आवाज़ की तरंगें
+// गोले के दोनों तरफ़ आवाज़ की तरंगें (Home के गहरे रंग में pink)
 @Composable
 fun SideWaves(state: NeviaState, modifier: Modifier) {
     val move = rememberInfiniteTransition(label = "waves")
@@ -516,7 +517,7 @@ fun SideWaves(state: NeviaState, modifier: Modifier) {
             val half = size.height * shape * wave / 2f
             val x = step * i + step / 2f
             drawLine(
-                DeepPink,
+                SpacePink,
                 Offset(x, center.y - half), Offset(x, center.y + half),
                 5.dp.toPx(), StrokeCap.Round
             )
