@@ -21,14 +21,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private val deep = Brush.horizontalGradient(listOf(Color(0xFF8A22F0), Color(0xFF2E12B0)))
-private val pale = Brush.horizontalGradient(listOf(Color(0xFFF3EEFF), Color(0xFFEDE6FF)))
+// रंग चुनी हुई theme से आते हैं
+private val deep: Brush
+    get() = Brush.horizontalGradient(listOf(DeepPink, DeepPurple))
+private val pale: Brush
+    get() = Brush.horizontalGradient(listOf(NeviaTheme.current.cardTop, SoftPink))
 
 // Website बनने के बाद वाला Result Card
 @Composable
@@ -53,7 +57,7 @@ fun CreateResultCard(
         Box(
             Modifier.fillMaxWidth().height(260.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF1E1246))
+                .background(lerp(DeepPurple, Color.Black, 0.75f))
                 .border(1.dp, DeepPink.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center
         ) {
