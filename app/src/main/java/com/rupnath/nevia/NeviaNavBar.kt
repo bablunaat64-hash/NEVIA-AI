@@ -16,8 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,7 +47,7 @@ fun NeviaNavBar(
     val startPage = pages.indexOfFirst { page -> page.any { it.label == current } }.coerceAtLeast(0)
     val pager = rememberPagerState(initialPage = startPage, pageCount = { pages.size })
 
-    // Ring को घुमाने वाला animation (सिर्फ़ listening के समय दिखता है)
+    // परतों को घुमाने वाला animation
     val infinite = rememberInfiniteTransition(label = "ring")
     val ringAngle by infinite.animateFloat(
         initialValue = 0f,
@@ -63,6 +61,14 @@ fun NeviaNavBar(
 
     // mute buttons दिखें तो पट्टी थोड़ी नीचे से शुरू होती है, ताकि टकराव न हो
     val extra = if (controls) 30.dp else 0.dp
+
+    val theme = NeviaTheme.current
+    val original = theme.id == 0
+    val barColors = if (original) listOf(Color(0xF7FAF9FF), Color(0xFFD4CFF7))
+    else listOf(theme.cardTop, theme.cardBottom)
+    val edgeColor = if (original) Color(0xFF906CEB) else theme.primary
+    val micColors = if (original) listOf(Color(0xFF906CEB), Color(0xFF5731D9))
+    else listOf(theme.primary, theme.deep)
 
     Box(Modifier.fillMaxWidth()) {
         Box(
@@ -87,14 +93,13 @@ fun NeviaNavBar(
                         lineTo(0f, size.height)
                         close()
                     }
+                    drawPath(fill, Brush.verticalGradient(barColors))
+                    drawPath(edge(), edgeColor.copy(alpha = 0.3f), style = Stroke(8.dp.toPx()))
                     drawPath(
-                        fill,
-                        Brush.verticalGradient(
-                            listOf(Color(0xF7FAF9FF), Color(0xFFD4CFF7))
-                        )
+                        edge(),
+                        if (theme.dark) theme.border else Color.White,
+                        style = Stroke(2.dp.toPx())
                     )
-                    drawPath(edge(), Color(0xFF906CEB).copy(alpha = 0.3f), style = Stroke(8.dp.toPx()))
-                    drawPath(edge(), Color.White, style = Stroke(2.dp.toPx()))
                 }
                 .navigationBarsPadding()
                 .height(80.dp)
@@ -139,37 +144,11 @@ fun NeviaNavBar(
                         ),
                         radius = r + 22.dp.toPx()
                     )
-                    if (!liveOn) {
-                        // Idle में पुराने दो स्थिर rings
-                        drawCircle(
-                            DeepPink.copy(alpha = 0.35f),
-                            radius = r + 5.dp.toPx(),
-                            style = Stroke(1.dp.toPx())
-                        )
-                        drawCircle(
-                            DeepPink.copy(alpha = 0.18f),
-                            radius = r + 10.dp.toPx(),
-                            style = Stroke(1.dp.toPx())
-                        )
-                    } else {
-                        // Listening में तीन पतली घूमती neon arcs
-                        val arcR = r + 12.dp.toPx()
-                        for (k in 0..2) {
-                            drawArc(
-                                color = NeonPink.copy(alpha = 0.75f),
-                                startAngle = ringAngle + k * 120f,
-                                sweepAngle = 70f,
-                                useCenter = false,
-                                topLeft = Offset(center.x - arcR, center.y - arcR),
-                                size = Size(arcR * 2, arcR * 2),
-                                style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                        }
-                    }
+                    drawMicRings(theme.id, ringAngle, liveOn, r)
                 }
                 .shadow(14.dp, CircleShape, ambientColor = NeonPink, spotColor = NeonPink)
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF906CEB), Color(0xFF5731D9))))
+                .background(Brush.verticalGradient(micColors))
                 .border(3.dp, Color.White, CircleShape)
                 .clickable(onClick = onMic),
             contentAlignment = Alignment.Center
