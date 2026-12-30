@@ -1,5 +1,6 @@
 package com.rupnath.nevia
 
+import android.content.Context
 import android.media.MediaPlayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -41,16 +42,13 @@ private val introCaptions = listOf(
     "I can handle it all, Boss!"
 )
 
-// क्रम आवाज़ वाला है
+// Coding हटा दिया गया है, अब सिर्फ़ ये 5 icons
 private val introFeatures = listOf(
     IntroFeature("Call", Icons.Filled.Call, -90.0),
-    IntroFeature("Message", Icons.Filled.Chat, -45.0),
-    IntroFeature("Music", Icons.Filled.MusicNote, 0.0),
-    IntroFeature("Coding", Icons.Filled.Code, 45.0),
-    IntroFeature("Phone Control", Icons.Filled.Settings, 90.0),
-    IntroFeature("Apps", Icons.Filled.Apps, 135.0),
-    IntroFeature("WhatsApp", Icons.Filled.Send, 225.0),
-    IntroFeature("Alarm", Icons.Filled.Notifications, 180.0)
+    IntroFeature("Message", Icons.Filled.Chat, -18.0),
+    IntroFeature("Music", Icons.Filled.MusicNote, 54.0),
+    IntroFeature("Phone Control", Icons.Filled.Settings, 126.0),
+    IntroFeature("Reminder", Icons.Filled.Notifications, 198.0)
 )
 
 private val IntroText = Color(0xFFEBDDFF)
@@ -58,6 +56,7 @@ private val IntroText = Color(0xFFEBDDFF)
 // stage: 0 = touch, 1-3 = आवाज़, 4 = आखिरी screen
 @Composable
 fun IntroScreen(onFinish: () -> Unit) {
+    val context = LocalContext.current
     var stage by rememberSaveable { mutableIntStateOf(0) }
     var muted by rememberSaveable { mutableStateOf(false) }
     val time = rememberIntroTime()
@@ -74,11 +73,25 @@ fun IntroScreen(onFinish: () -> Unit) {
         }
     }
 
+    // हर icon के निकलने का हिसाब, और उसी पल एक beep
+    val shownCount = when (stage) {
+        4 -> introFeatures.size
+        3 -> introFeatures.indices.count { progress >= 0.02f + it * 0.085f }
+        else -> 0
+    }
+    var beeped by remember { mutableIntStateOf(0) }
+    LaunchedEffect(shownCount) {
+        while (beeped < shownCount) {
+            if (!muted) introBeep(context)
+            beeped++
+        }
+    }
+
     val power by animateFloatAsState(if (stage > 0) 1f else 0.2f, tween(1500), label = "power")
     val bloom by animateFloatAsState(if (stage == 2 || stage == 3) 1f else 0f, tween(2000), label = "bloom")
     val ending by animateFloatAsState(if (stage == 4) 1f else 0f, tween(1400), label = "end")
 
-    // आखिर में icons घूमते हुए बीच में समा जाते हैं
+    // आखिर में icons घूमते हुए बीच की बिंदी में समा जाते हैं
     val collapse by animateFloatAsState(if (stage == 4) 1f else 0f, tween(2600), label = "collapse")
 
     Box(Modifier.fillMaxSize()) {
@@ -169,6 +182,16 @@ fun IntroScreen(onFinish: () -> Unit) {
 @Composable
 private fun IntroLine(text: String) {
     Text(text, color = IntroText, fontSize = 20.sp, lineHeight = 28.sp, textAlign = TextAlign.Center)
+}
+
+/** Icon निकलने पर beep। beep.ogg न हो तो चुपचाप छोड़ देता है */
+private fun introBeep(context: Context) {
+    val id = context.resources.getIdentifier("beep", "raw", context.packageName)
+    if (id == 0) return
+    MediaPlayer.create(context, id)?.apply {
+        setOnCompletionListener { release() }
+        start()
+    }
 }
 
 @Composable
