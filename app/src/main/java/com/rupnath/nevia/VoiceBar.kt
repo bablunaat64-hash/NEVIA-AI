@@ -151,7 +151,11 @@ fun VoiceBar(
             )
         }
         if (error.isNotEmpty()) {
-            Text(error, color = Color(0xFFC62828), fontSize = 12.sp)
+            Text(
+                error,
+                color = if (NeviaTheme.current.dark) Color(0xFFFF8A80) else Color(0xFFC62828),
+                fontSize = 12.sp
+            )
         }
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -182,7 +186,7 @@ fun VoiceBar(
             Spacer(Modifier.width(8.dp))
             Box(
                 Modifier.size(46.dp).clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8))))
+                    .background(Brush.verticalGradient(listOf(DeepPink, DeepPurple)))
                     .clickable { onSend(heard) },
                 contentAlignment = Alignment.Center
             ) { Icon(Icons.AutoMirrored.Rounded.Send, "भेजें", tint = Color.White) }
