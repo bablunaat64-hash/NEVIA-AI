@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -38,9 +39,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Chat screen वाले ही रंग
-private val purpleFill = Brush.verticalGradient(listOf(Color(0xFF7A22F0), Color(0xFF3D14B8)))
-private val whiteFill = Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF)))
+// रंग चुनी हुई theme से आते हैं
+private val purpleFill: Brush
+    get() = Brush.verticalGradient(listOf(DeepPink, DeepPurple))
+private val whiteFill: Brush
+    get() = Brush.verticalGradient(
+        listOf(NeviaTheme.current.cardTop, NeviaTheme.current.cardBottom)
+    )
 
 private fun Modifier.bubble(fill: Brush): Modifier = this
     .widthIn(max = 300.dp)
@@ -63,7 +68,7 @@ private fun ActionIcon(
     }
 }
 
-// User का message: दाईं तरफ़ बैंगनी bubble, नीचे Copy और पेंसिल
+// User का message: दाईं तरफ़ रंगीन bubble, नीचे Copy और पेंसिल
 @Composable
 fun UserMessage(message: CreateMessage, onEdit: () -> Unit = {}) {
     val clipboard = LocalClipboardManager.current
@@ -109,7 +114,7 @@ fun UserMessage(message: CreateMessage, onEdit: () -> Unit = {}) {
     }
 }
 
-// NEVIA का जवाब: बाईं तरफ़ सफ़ेद bubble
+// NEVIA का जवाब: बाईं तरफ़ card वाला bubble
 @Composable
 fun AiMessage(
     text: String,
@@ -139,7 +144,11 @@ fun AiMessage(
                     }
                 }
                 if (error.isNotEmpty()) {
-                    Text(error, color = Color(0xFFC62828), fontSize = 13.sp)
+                    Text(
+                        error,
+                        color = if (NeviaTheme.current.dark) Color(0xFFFF8A80) else Color(0xFFC62828),
+                        fontSize = 13.sp
+                    )
                     if (onRetry != null) {
                         Row(
                             Modifier.clickable(onClick = onRetry).padding(vertical = 8.dp),
@@ -303,11 +312,11 @@ private fun ListLine(mark: String, text: String) {
 private fun CodeBlock(code: String) {
     Box(
         Modifier.fillMaxWidth()
-            .background(Color(0xFF1E1246), RoundedCornerShape(12.dp))
+            .background(lerp(DeepPurple, Color.Black, 0.75f), RoundedCornerShape(12.dp))
             .horizontalScroll(rememberScrollState())
             .padding(10.dp)
     ) {
-        Text(code, color = Color(0xFF8BEAFF), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+        Text(code, color = CyanAccent, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
     }
 }
 
