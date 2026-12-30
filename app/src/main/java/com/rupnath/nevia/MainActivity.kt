@@ -56,6 +56,7 @@ private const val ONBOARD_PREFS = "nevia_onboarding"
 private const val ONBOARD_DONE = "intro_done"
 private const val PERMS_DONE = "permissions_done"
 private const val WELCOME_DONE = "welcome_done"
+private const val PHONE_DONE = "phone_done"
 
 private fun onboardPrefs(context: Context) =
     context.getSharedPreferences(ONBOARD_PREFS, Context.MODE_PRIVATE)
@@ -80,9 +81,12 @@ fun NeviaApp() {
     var showWelcome by remember {
         mutableStateOf(!onboardPrefs(context).getBoolean(WELCOME_DONE, false))
     }
+    var showPhone by remember {
+        mutableStateOf(!onboardPrefs(context).getBoolean(PHONE_DONE, false))
+    }
 
     // काली screen पर ऊपर के icons सफ़ेद, Home और Settings पर गहरे
-    val darkScreen = showIntro || showKey || showPermission || showWelcome
+    val darkScreen = showIntro || showKey || showPermission || showWelcome || showPhone
     LaunchedEffect(darkScreen) {
         val style = if (darkScreen) SystemBarStyle.dark(0)
         else SystemBarStyle.light(0, 0)
@@ -110,6 +114,11 @@ fun NeviaApp() {
         WelcomeScreen(onDone = {
             onboardPrefs(context).edit().putBoolean(WELCOME_DONE, true).apply()
             showWelcome = false
+        })
+    } else if (showPhone) {
+        PhoneScreen(onDone = {
+            onboardPrefs(context).edit().putBoolean(PHONE_DONE, true).apply()
+            showPhone = false
         })
     } else {
         HomeScreen(onKey = {

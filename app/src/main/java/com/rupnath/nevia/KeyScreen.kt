@@ -223,10 +223,10 @@ fun KeyScreen(fromSettings: Boolean, onDone: () -> Unit) {
 }
 
 @Composable
-internal fun KeyMusic(muted: Boolean, level: Float) {
+internal fun KeyMusic(muted: Boolean, level: Float, track: Int = R.raw.key_music) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val player = remember { MediaPlayer.create(context, R.raw.key_music) }
+    val player = remember { MediaPlayer.create(context, track) }
     DisposableEffect(player) {
         player?.isLooping = true
         player?.start()
