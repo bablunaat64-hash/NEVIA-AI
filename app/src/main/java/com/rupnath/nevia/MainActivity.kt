@@ -26,21 +26,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// पुराने नाम रखे हैं, रंग गहरे हैं
-val DeepPink = Color(0xFF5A1FE0)   // Primary violet
-val NeonPink = Color(0xFFD63BF0)   // Pink accent
-val SoftPink = Color(0xFFE4E0FF)   // Lavender
-val LightPink = Color(0xFFF4F2FF)  // Main background
-val Plum = Color(0xFF180E66)       // Navy text
-val DeepPurple = Color(0xFF3D14B8)
-val CyanAccent = Color(0xFF42D9FF)
-val CardBorder = Color(0xFF4B2BBE) // गहरी लकीर
-val SoftText = Color(0xFF453C96)
-val SoftShadow = Color(0xFFD9DDF7)
+// पुराने नाम रखे हैं, रंग अब चुनी हुई theme से आते हैं (NeviaTheme.kt)
+val DeepPink: Color get() = NeviaTheme.current.primary
+val NeonPink: Color get() = NeviaTheme.current.accent
+val SoftPink: Color get() = NeviaTheme.current.soft
+val LightPink: Color get() = NeviaTheme.current.background
+val Plum: Color get() = NeviaTheme.current.text
+val DeepPurple: Color get() = NeviaTheme.current.deep
+val CyanAccent: Color get() = NeviaTheme.current.highlight
+val CardBorder: Color get() = NeviaTheme.current.border
+val SoftText: Color get() = NeviaTheme.current.softText
+val SoftShadow: Color get() = NeviaTheme.current.shadow
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NeviaTheme.load(this)
         // ऐप नए सिरे से खुला (Recents से हटाने के बाद), तो पिछली चैट History में जाए
         if (savedInstanceState == null) NeviaBrain.newChat(this)
         enableEdgeToEdge(
@@ -85,8 +86,9 @@ fun NeviaApp() {
         mutableStateOf(!onboardPrefs(context).getBoolean(PHONE_DONE, false))
     }
 
-    // काली screen पर ऊपर के icons सफ़ेद, Home और Settings पर गहरे
-    val darkScreen = showIntro || showKey || showPermission || showWelcome || showPhone
+    // काली screen या गहरी theme पर ऊपर के icons सफ़ेद
+    val darkScreen = showIntro || showKey || showPermission || showWelcome || showPhone ||
+        NeviaTheme.current.dark
     LaunchedEffect(darkScreen) {
         val style = if (darkScreen) SystemBarStyle.dark(0)
         else SystemBarStyle.light(0, 0)
@@ -132,10 +134,11 @@ data class MenuItem(val label: String, val icon: ImageVector)
 
 fun Modifier.glass(radius: Int): Modifier {
     val shape = RoundedCornerShape(radius.dp)
+    val theme = NeviaTheme.current
     return this
         .shadow(8.dp, shape, clip = false, ambientColor = DeepPink, spotColor = DeepPink)
         .clip(shape)
-        .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFECEAFF))))
+        .background(Brush.verticalGradient(listOf(theme.cardTop, theme.cardBottom)))
         .border(2.dp, CardBorder, shape)
 }
 
@@ -162,7 +165,7 @@ fun InfoCard(icon: ImageVector, title: String, subtitle: String, modifier: Modif
     }
 }
 
-// नीचे की पट्टी का icon (पहले जैसा: सफ़ेद-lavender पट्टी पर गहरे icons)
+// नीचे की पट्टी का icon
 @Composable
 fun NavItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
     val color = if (selected) Color.White else Plum
