@@ -1,6 +1,7 @@
 package com.rupnath.nevia
 
 import android.content.Intent
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -44,6 +46,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.delay
 import java.net.HttpURLConnection
 import java.net.URL
@@ -153,6 +157,9 @@ fun KeyScreen(fromSettings: Boolean, onDone: () -> Unit) {
         return
     }
 
+    // आवाज़ चलते समय music धीमा
+    KeyMusic(muted, if (voice != null && !voice.done) 0.18f else 0.55f)
+
     KeySpaceBackground(success) {
         BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
             val screenHeight = maxHeight
@@ -213,6 +220,28 @@ fun KeyScreen(fromSettings: Boolean, onDone: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun KeyMusic(muted: Boolean, level: Float) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val player = remember { MediaPlayer.create(context, R.raw.key_music) }
+    DisposableEffect(player) {
+        player?.isLooping = true
+        player?.start()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) player?.pause()
+            if (event == Lifecycle.Event.ON_RESUME) player?.start()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            player?.release()
+        }
+    }
+    val volume by animateFloatAsState(if (muted) 0f else level, tween(600), label = "music")
+    SideEffect { player?.setVolume(volume, volume) }
 }
 
 private val SpaceText = Color(0xFFF4ECFF)
