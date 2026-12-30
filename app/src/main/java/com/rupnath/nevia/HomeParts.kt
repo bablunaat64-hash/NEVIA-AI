@@ -27,68 +27,47 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.*
 
-private val royal = Color(0xFF5731D9)
-private val navy = Color(0xFF1B1C6B)
-private val periwinkle = Color(0xFF695DE4)
-private val violet = Color(0xFF906CEB)
-private val pink = Color(0xFFC575F0)
-private val cyan = Color(0xFF5A99F2)
-private val purple = Brush.verticalGradient(listOf(violet, royal))
+// Home के गहरे रंग (KeyScreen वाले रंगों के साथ मेल)
+private val homeText = Color(0xFFF4ECFF)
+private val homeSoft = Color(0xFFBBA8E0)
+private val homeIcon = Color(0xFFFF8CF0)
+private val homeGlassTop = Color(0x991B0B45)
+private val homeGlassBottom = Color(0x66120833)
+private val purple = Brush.verticalGradient(listOf(Color(0xFF906CEB), Color(0xFF5731D9)))
 
-// Home का frosted glass: हल्की सतह, पतली सफ़ेद किनारी, बैंगनी छाया
+// Home का गहरा काँच: पारदर्शी बैंगनी सतह, चमकती pink-blue किनारी
 fun Modifier.homeGlass(radius: Int): Modifier {
     val shape = RoundedCornerShape(radius.dp)
     return this
-        .shadow(10.dp, shape, clip = false, ambientColor = royal, spotColor = royal)
+        .shadow(10.dp, shape, clip = false, ambientColor = SpacePink, spotColor = SpacePink)
         .clip(shape)
-        .background(
-            Brush.linearGradient(listOf(Color(0xFFFAF9FF), Color(0xFFE4DFFB), Color(0xFFD9D2F8)))
+        .background(Brush.linearGradient(listOf(homeGlassTop, homeGlassBottom, homeGlassTop)))
+        .border(
+            1.5.dp,
+            Brush.linearGradient(listOf(SpacePink, Color(0x88FF5CE1), SpaceBlue)),
+            shape
         )
-        .border(1.5.dp, Brush.linearGradient(listOf(Color.White, Color(0x99FFFFFF), Color(0xFFC6B7F4))), shape)
 }
 
-// lavender background, कोनों की चमक और लहरें
-fun Modifier.neviaBackground(): Modifier = this
+// Home का गहरा अंतरिक्ष background (onboarding जैसा)
+fun Modifier.homeBackground(): Modifier = this
     .background(
         Brush.verticalGradient(
-            listOf(Color(0xFFD4CFF7), Color(0xFFE6E2FB), Color(0xFFC6B7F4), Color(0xFFD4CFF7))
+            listOf(Color(0xFF07021A), Color(0xFF16044A), Color(0xFF0D0233))
         )
     )
     .drawBehind {
         fun glow(x: Float, y: Float, color: Color) {
             val center = Offset(size.width * x, size.height * y)
-            val radius = size.width * 0.55f
+            val radius = size.width * 0.6f
             drawCircle(
                 Brush.radialGradient(listOf(color, Color.Transparent), center, radius),
                 radius, center
             )
         }
-        fun wave(y: Float, colors: List<Color>) {
-            val path = Path().apply {
-                moveTo(0f, size.height * y)
-                cubicTo(
-                    size.width * 0.3f, size.height * (y + 0.12f),
-                    size.width * 0.65f, size.height * (y - 0.1f),
-                    size.width, size.height * (y - 0.06f)
-                )
-                lineTo(size.width, size.height * (y + 0.08f))
-                cubicTo(
-                    size.width * 0.6f, size.height * (y + 0.02f),
-                    size.width * 0.3f, size.height * (y + 0.2f),
-                    0f, size.height * (y + 0.09f)
-                )
-                close()
-            }
-            drawPath(path, Brush.horizontalGradient(colors))
-            drawPath(path, Color.White.copy(alpha = 0.55f), style = Stroke(1.dp.toPx()))
-        }
-        glow(0f, 0f, violet.copy(alpha = 0.4f))
-        glow(1f, 1f, royal.copy(alpha = 0.3f))
-        glow(0f, 0.55f, cyan.copy(alpha = 0.3f))
-        glow(1f, 0.4f, pink.copy(alpha = 0.3f))
-        wave(0.29f, listOf(Color.White.copy(alpha = 0.3f), violet.copy(alpha = 0.3f)))
-        wave(0.47f, listOf(periwinkle.copy(alpha = 0.3f), pink.copy(alpha = 0.4f)))
-        wave(0.78f, listOf(violet.copy(alpha = 0.25f), Color.White.copy(alpha = 0.4f)))
+        glow(0.5f, 0.4f, SpacePurple.copy(alpha = 0.45f))
+        glow(1f, 0.85f, SpaceBlue.copy(alpha = 0.25f))
+        glow(0f, 0.6f, SpacePink.copy(alpha = 0.2f))
     }
 
 @Composable
@@ -96,7 +75,7 @@ private fun GlassButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
         Modifier.size(50.dp).homeGlass(25).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { Icon(icon, label, tint = royal, modifier = Modifier.size(28.dp)) }
+    ) { Icon(icon, label, tint = homeIcon, modifier = Modifier.size(28.dp)) }
 }
 
 @Composable
@@ -106,10 +85,14 @@ fun HomeHeader(onMenu: () -> Unit, onBell: () -> Unit) {
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 "NEVIA",
-                style = TextStyle(brush = purple, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold),
+                style = TextStyle(
+                    brush = Brush.horizontalGradient(listOf(Color(0xFFC9A8FF), SpacePink)),
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.ExtraBold
+                ),
                 modifier = Modifier.drawBehind {
                     drawArc(
-                        Brush.horizontalGradient(listOf(royal, pink)),
+                        Brush.horizontalGradient(listOf(SpacePurple, SpacePink)),
                         startAngle = 250f, sweepAngle = 130f, useCenter = false,
                         topLeft = Offset(size.width * 0.52f, 0f),
                         size = size.copy(width = size.width * 0.56f, height = size.height * 0.8f),
@@ -126,12 +109,12 @@ fun HomeHeader(onMenu: () -> Unit, onBell: () -> Unit) {
                         quadraticBezierTo(x, y, x, y - s)
                         close()
                     }
-                    drawPath(star, royal)
+                    drawPath(star, SpacePink)
                 }
             )
             Text(
                 "Your Intelligent Phone Companion",
-                color = navy, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                color = homeSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold
             )
         }
         GlassButton(Icons.Rounded.Notifications, "Notifications", onBell)
@@ -146,11 +129,11 @@ fun HomeGreeting() {
         else -> "Good evening,"
     }
     Spacer(Modifier.height(10.dp))
-    Text(greeting, color = navy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-    Text("Boss", color = navy, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
+    Text(greeting, color = homeText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    Text("Boss", color = homeText, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
     Box(
         Modifier.width(100.dp).height(4.dp).rotate(-4f)
-            .background(Brush.horizontalGradient(listOf(pink, royal)), CircleShape)
+            .background(Brush.horizontalGradient(listOf(SpacePink, SpacePurple)), CircleShape)
     )
 }
 
@@ -174,10 +157,10 @@ fun MenuRow(onClick: (String) -> Unit) {
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(item.icon, null, tint = royal, modifier = Modifier.size(24.dp))
+                Icon(item.icon, null, tint = homeIcon, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    item.label, color = navy, fontSize = 13.sp,
+                    item.label, color = homeText, fontSize = 13.sp,
                     fontWeight = FontWeight.Bold, maxLines = 1
                 )
             }
@@ -228,27 +211,27 @@ fun ChatBar(
         Modifier.fillMaxWidth().height(58.dp).homeGlass(29).padding(horizontal = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // + (Add) असली vector icon, हल्के lavender गोल बटन में
+        // + (Add) गोल बटन, गहरे काँच जैसा
         Box(
             Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD4CFF7))))
-                .border(1.5.dp, Color.White, CircleShape)
+                .background(Color(0x551B0B45))
+                .border(1.5.dp, SpacePink, CircleShape)
                 .clickable(onClick = onAttach),
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Rounded.Add, "फ़ाइल जोड़ें", tint = royal) }
+        ) { Icon(Icons.Rounded.Add, "फ़ाइल जोड़ें", tint = homeIcon) }
         BasicTextField(
             value = input,
             onValueChange = onChange,
             singleLine = true,
-            textStyle = TextStyle(color = navy, fontSize = 15.sp),
+            textStyle = TextStyle(color = homeText, fontSize = 15.sp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { onSend() }),
             modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
             decorationBox = { field ->
                 if (input.isEmpty()) {
-                    Text("NEVIA se kuch bhi poochho...", color = SoftText, fontSize = 14.sp, maxLines = 1)
+                    Text("NEVIA se kuch bhi poochho...", color = homeSoft, fontSize = 14.sp, maxLines = 1)
                 }
                 field()
             }
@@ -259,7 +242,7 @@ fun ChatBar(
                 listening = true
             },
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Rounded.Mic, "बोलें", tint = royal, modifier = Modifier.size(22.dp)) }
+        ) { Icon(Icons.Rounded.Mic, "बोलें", tint = homeIcon, modifier = Modifier.size(22.dp)) }
         Spacer(Modifier.width(4.dp))
         Box(
             Modifier.size(46.dp).clip(CircleShape).background(purple).clickable(onClick = onSend),
