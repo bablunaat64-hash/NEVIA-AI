@@ -111,22 +111,28 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
     var showMyVoice by remember { mutableStateOf(false) }
     var showTheme by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = open, onBack = onClose)
+    // अंदर वाली screen और menu दोनों साथ बंद होते हैं
+    val closeAll: () -> Unit = {
+        showUnlock = false
+        showMyVoice = false
+        showTheme = false
+        onClose()
+    }
+
+    BackHandler(enabled = open, onBack = closeAll)
 
     // रंग भरता हुआ दिखे, फिर screen खुले
     LaunchedEffect(picked) {
         val id = picked ?: return@LaunchedEffect
         delay(180L)
         picked = null
+        // इन तीन screen के पीछे menu खुला रहता है, ताकि लड़की छिपी रहे
         if (id == "unlock") {
             showUnlock = true
-            onClose()
         } else if (id == "myvoice") {
             showMyVoice = true
-            onClose()
         } else if (id == "theme") {
             showTheme = true
-            onClose()
         } else {
             onPick(id)
         }
@@ -211,17 +217,17 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
     // Voice Unlock screen; पीछे वाली screen पर touch न जाए
     if (showUnlock) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
-            VoiceUnlockScreen(onBack = { showUnlock = false })
+            VoiceUnlockScreen(onBack = closeAll)
         }
     }
     if (showMyVoice) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
-            MyVoiceScreen(onBack = { showMyVoice = false })
+            MyVoiceScreen(onBack = closeAll)
         }
     }
     if (showTheme) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
-            ThemeScreen(onBack = { showTheme = false })
+            ThemeScreen(onBack = closeAll)
         }
     }
 }
