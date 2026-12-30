@@ -29,15 +29,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val DeleteRed = Color(0xFFD81B45)
-private val LineColor = Color(0x595A1FE0)
-private val HeartColor = Color(0xFFB926F0)
+// रंग चुनी हुई theme से आते हैं
+private val DeleteRed: Color
+    get() = if (NeviaTheme.current.dark) Color(0xFFFF8A80) else Color(0xFFD81B45)
+private val LineColor: Color get() = CardBorder.copy(alpha = 0.45f)
 
 private class MemoryEdit(val title: String, val value: String, val save: (String) -> Unit)
 private class MemoryConfirm(val message: String, val action: () -> Unit)
@@ -127,7 +129,7 @@ fun YaadeinScreen(onBack: () -> Unit) {
         Column(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color.White.copy(alpha = 0.6f))
+                .background(NeviaTheme.current.cardBottom.copy(alpha = 0.8f))
                 .padding(5.dp)
         ) {
             Box(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 6.dp)) {
@@ -147,7 +149,7 @@ fun YaadeinScreen(onBack: () -> Unit) {
                     Icon(
                         icon,
                         null,
-                        tint = if (icon == Icons.Rounded.Favorite) HeartColor else DeepPink,
+                        tint = if (icon == Icons.Rounded.Favorite) NeonPink else DeepPink,
                         modifier = Modifier.size(32.dp)
                     )
                     Spacer(Modifier.width(20.dp))
@@ -189,7 +191,7 @@ fun YaadeinScreen(onBack: () -> Unit) {
                 .height(58.dp)
                 .shadow(8.dp, CircleShape, ambientColor = DeepPink, spotColor = DeepPink)
                 .clip(CircleShape)
-                .background(Brush.horizontalGradient(listOf(DeepPurple, Color(0xFF7B1CF0), NeonPink)))
+                .background(Brush.horizontalGradient(listOf(DeepPurple, DeepPink, NeonPink)))
                 .clickable {
                     edit = MemoryEdit("नई याद", "") { text ->
                         if (text.isNotEmpty()) {
@@ -226,7 +228,7 @@ fun YaadeinScreen(onBack: () -> Unit) {
                 .height(54.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .border(1.5.dp, LineColor, RoundedCornerShape(24.dp))
-                .background(Color.White.copy(alpha = 0.55f))
+                .background(NeviaTheme.current.cardTop.copy(alpha = 0.8f))
                 .padding(horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -243,9 +245,14 @@ fun YaadeinScreen(onBack: () -> Unit) {
         var text by remember(current) { mutableStateOf(current.value) }
         AlertDialog(
             onDismissRequest = { edit = null },
+            containerColor = NeviaTheme.current.cardTop,
             title = { Text(current.title, color = Plum) },
             text = {
-                OutlinedTextField(value = text, onValueChange = { text = it.take(300) })
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(300) },
+                    textStyle = TextStyle(color = Plum, fontSize = 16.sp)
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -262,6 +269,7 @@ fun YaadeinScreen(onBack: () -> Unit) {
     confirm?.let { current ->
         AlertDialog(
             onDismissRequest = { confirm = null },
+            containerColor = NeviaTheme.current.cardTop,
             title = { Text(current.message, color = Plum) },
             confirmButton = {
                 TextButton(onClick = {
@@ -278,14 +286,15 @@ fun YaadeinScreen(onBack: () -> Unit) {
 
 private fun Modifier.memoryCard(radius: Int): Modifier {
     val shape = RoundedCornerShape(radius.dp)
+    val theme = NeviaTheme.current
     return this
         .shadow(6.dp, shape, clip = false, ambientColor = DeepPink, spotColor = DeepPink)
         .clip(shape)
-        .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF1EEFF))))
-        .border(1.5.dp, Color(0xFF4B1FD0), shape)
+        .background(Brush.verticalGradient(listOf(theme.cardTop, theme.cardBottom)))
+        .border(1.5.dp, CardBorder, shape)
 }
 
-// "यादें" के ऊपर गुलाबी घुमाव और तारा
+// "यादें" के ऊपर घुमाव और तारा
 @Composable
 private fun MemoryTitle(modifier: Modifier) {
     Box(modifier) {
@@ -299,7 +308,7 @@ private fun MemoryTitle(modifier: Modifier) {
             }
             drawPath(
                 arc,
-                Brush.horizontalGradient(listOf(Color(0xFF7B2FF0), Color(0xFFF03BE8))),
+                Brush.horizontalGradient(listOf(DeepPink, NeonPink)),
                 style = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
             )
             val x = w * 0.56f
@@ -313,7 +322,7 @@ private fun MemoryTitle(modifier: Modifier) {
                 quadraticTo(x, y, x, y - r)
                 close()
             }
-            drawPath(star, Color(0xFF7B2FF0))
+            drawPath(star, DeepPink)
         }
     }
 }
@@ -323,7 +332,7 @@ private fun MemoryTitle(modifier: Modifier) {
 private fun BrainIcon(modifier: Modifier) {
     Canvas(modifier) {
         val u = size.width / 100f
-        val fill = Brush.linearGradient(listOf(Color(0xFF9B2CF5), Color(0xFF4A16D8)))
+        val fill = Brush.linearGradient(listOf(DeepPink, DeepPurple))
         // x, y, गोलाई (बायाँ आधा; दायाँ इसका शीशा)
         val lobes = listOf(
             Triple(34f, 22f, 17f), Triple(20f, 39f, 18f), Triple(20f, 60f, 18f),
@@ -354,6 +363,7 @@ private fun BrainIcon(modifier: Modifier) {
 
 @Composable
 private fun MemorySwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    val off = SoftText.copy(alpha = 0.35f)
     Box(
         Modifier
             .size(width = 70.dp, height = 36.dp)
@@ -361,8 +371,7 @@ private fun MemorySwitch(on: Boolean, onChange: (Boolean) -> Unit) {
             .clip(CircleShape)
             .background(
                 Brush.horizontalGradient(
-                    if (on) listOf(DeepPurple, Color(0xFF7B22F0))
-                    else listOf(Color(0xFFC9C4E0), Color(0xFFC9C4E0))
+                    if (on) listOf(DeepPurple, DeepPink) else listOf(off, off)
                 )
             )
             .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
