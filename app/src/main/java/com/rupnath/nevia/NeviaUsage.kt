@@ -48,17 +48,29 @@ object NeviaUsage {
         val stats = usm.queryAndAggregateUsageStats(startMillis, System.currentTimeMillis())
         val pm = context.packageManager
 
-        val best = stats.values
-            .filter { it.totalTimeInForeground > 0 && it.packageName != context.packageName }
-            .maxByOrNull { it.totalTimeInForeground }
-            ?: return null
+        // home screen और system वाली चीज़ें नहीं गिननीं, सिर्फ़ खुलने वाले ऐप
+        val homes = pm.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
+        ).map { it.activityInfo.packageName }.toSet()
 
-        val name = try {
-            pm.getApplicationLabel(pm.getApplicationInfo(best.packageName, 0)).toString()
-        } catch (e: Exception) {
-            best.packageName
+        val top = stats.values
+            .filter {
+                it.totalTimeInForeground >= 60000 &&
+                    it.packageName != context.packageName &&
+                    it.packageName !in homes &&
+                    pm.getLaunchIntentForPackage(it.packageName) != null
+            }
+            .sortedByDescending { it.totalTimeInForeground }
+            .take(3)
+        if (top.isEmpty()) return null
+
+        return top.joinToString("; ") {
+            val name = try {
+                pm.getApplicationLabel(pm.getApplicationInfo(it.packageName, 0)).toString()
+            } catch (e: Exception) {
+                it.packageName
+            }
+            "$name, लगभग ${it.totalTimeInForeground / 60000} मिनट"
         }
-        val minutes = best.totalTimeInForeground / 60000
-        return "$name, लगभग $minutes मिनट"
     }
 }

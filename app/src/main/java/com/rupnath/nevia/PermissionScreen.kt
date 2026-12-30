@@ -2,6 +2,7 @@ package com.rupnath.nevia
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlarmManager
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
@@ -88,7 +89,9 @@ private val advancedList = listOf(
     "Display Over Other Apps",
     "Notification Access",
     "Accessibility Service",
-    "Default Assistant"
+    "Default Assistant",
+    "Usage Access",
+    "Alarms & Reminders"
 )
 
 private const val PHONE =
@@ -111,6 +114,8 @@ private fun iconFor(name: String): String = when (name) {
     "Display Over Other Apps" -> "M11.99,18.54l-7.37,-5.73L3,14.07l9,7 9,-7 -1.63,-1.27 -7.38,5.74zM12,16l7.36,-5.73L21,9l-9,-7 -9,7 1.63,1.27L12,16z"
     "Notification Access" -> BELL + "M7.58,4.08L6.15,2.65C3.75,4.48 2.17,7.3 2.03,10.5h2c0.15,-2.65 1.51,-4.97 3.55,-6.42zM19.97,10.5h2c-0.15,-3.2 -1.73,-6.02 -4.12,-7.85l-1.42,1.43c2.02,1.45 3.39,3.77 3.54,6.42z"
     "Accessibility Service" -> "M12,2c1.1,0 2,0.9 2,2s-0.9,2 -2,2 -2,-0.9 -2,-2 0.9,-2 2,-2zM21,9h-6v13h-2v-6h-2v6H9V9H3V7h18v2z"
+    "Usage Access" -> "M5,9.2h3V19H5zM10.6,5h2.8v14h-2.8zM16.2,13H19v6h-2.8z"
+    "Alarms & Reminders" -> "M12,4c-4.97,0 -9,4.03 -9,9s4.03,9 9,9 9,-4.03 9,-9 -4.03,-9 -9,-9zM13,14h-2V8h2zM7.88,3.39L6.6,1.86 2,5.71l1.29,1.53zM22,5.72l-4.6,-3.86 -1.29,1.53 4.6,3.86z"
     else -> "M19,9l1.25,-2.75L23,5l-2.75,-1.25L19,1l-1.25,2.75L15,5l2.75,1.25zM11.5,9.5L9,4 6.5,9.5 1,12l5.5,2.5L9,20l2.5,-5.5L17,12zM19,15l-1.25,2.75L15,19l2.75,1.25L19,23l1.25,-2.75L23,19l-2.75,-1.25z"
 }
 
@@ -124,9 +129,12 @@ private fun advancedOk(context: Context, i: Int): Boolean = when (i) {
     1 -> Settings.canDrawOverlays(context)
     2 -> secureHas(context, "enabled_notification_listeners")
     3 -> secureHas(context, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-    else -> Build.VERSION.SDK_INT >= 29 &&
+    4 -> Build.VERSION.SDK_INT >= 29 &&
         context.getSystemService(RoleManager::class.java)
             ?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+    5 -> NeviaUsage.hasAccess(context)
+    else -> Build.VERSION.SDK_INT < 31 ||
+        context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 }
 
 private fun appPage(context: Context) = Intent(
@@ -141,7 +149,9 @@ private fun advancedIntent(context: Context, i: Int): Intent {
         1 -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg)
         2 -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
         3 -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-        else -> Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
+        4 -> Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
+        5 -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        else -> Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)
     }
 }
 
@@ -160,6 +170,8 @@ private fun aboutFor(name: String): String = when (name) {
     "Display Over Other Apps" -> "Show NEVIA on top of other apps."
     "Notification Access" -> "Read messages and caller alerts."
     "Accessibility Service" -> "Open apps and tap for you."
+    "Usage Access" -> "Tell you which apps you use the most."
+    "Alarms & Reminders" -> "Lock and unlock exactly on time."
     else -> "Call NEVIA with the power button."
 }
 
@@ -301,7 +313,13 @@ fun PermissionScreen(onDone: () -> Unit) {
                     advancedList.forEachIndexed { i, name ->
                         val ok = states.getOrElse(i) { false }
                         PermCard(name, "Pending", ok) {
-                            if (!ok && step < 0) step = 0
+                            if (!ok && step < 0) {
+                                try {
+                                    settingsLauncher.launch(advancedIntent(context, i))
+                                } catch (e: Exception) {
+                                    settingsLauncher.launch(appPage(context))
+                                }
+                            }
                         }
                     }
                     Text(
