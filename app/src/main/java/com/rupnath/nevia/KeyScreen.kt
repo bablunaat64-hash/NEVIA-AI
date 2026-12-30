@@ -223,7 +223,7 @@ fun KeyScreen(fromSettings: Boolean, onDone: () -> Unit) {
 }
 
 @Composable
-private fun KeyMusic(muted: Boolean, level: Float) {
+internal fun KeyMusic(muted: Boolean, level: Float) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val player = remember { MediaPlayer.create(context, R.raw.key_music) }
@@ -244,16 +244,16 @@ private fun KeyMusic(muted: Boolean, level: Float) {
     SideEffect { player?.setVolume(volume, volume) }
 }
 
-private val SpaceText = Color(0xFFF4ECFF)
-private val SpaceSoft = Color(0xFFBBA8E0)
-private val SpacePink = Color(0xFFFF5CE1)
-private val SpacePurple = Color(0xFF8B2CFF)
-private val SpaceBlue = Color(0xFF2FB4FF)
-private val SpaceCard = Color(0x991B0B45)
+internal val SpaceText = Color(0xFFF4ECFF)
+internal val SpaceSoft = Color(0xFFBBA8E0)
+internal val SpacePink = Color(0xFFFF5CE1)
+internal val SpacePurple = Color(0xFF8B2CFF)
+internal val SpaceBlue = Color(0xFF2FB4FF)
+internal val SpaceCard = Color(0x991B0B45)
 
 /** गहरा अंतरिक्ष: टिमटिमाते कण और पीछे जुड़े बिंदुओं का धीरे घूमता गोल जाल */
 @Composable
-private fun KeySpaceBackground(success: Boolean, content: @Composable BoxScope.() -> Unit) {
+internal fun KeySpaceBackground(success: Boolean, tint: Color = SpacePurple, content: @Composable BoxScope.() -> Unit) {
     val time = rememberIntroTime()
     val stars = remember {
         val r = Random(11)
@@ -289,7 +289,7 @@ private fun KeySpaceBackground(success: Boolean, content: @Composable BoxScope.(
                 drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), center, radius), radius, center)
             }
             val middle = Offset(size.width * 0.58f, size.height * 0.44f)
-            light(middle, size.width * 0.7f, SpacePurple.copy(alpha = 0.5f * glow))
+            light(middle, size.width * 0.7f, tint.copy(alpha = 0.5f * glow))
             light(Offset(0f, size.height * 0.8f), size.width * 0.5f, Color(0x55C000FF))
             light(Offset(size.width, size.height * 0.78f), size.width * 0.5f, Color(0x55005BFF))
 
@@ -330,11 +330,16 @@ private fun KeySpaceBackground(success: Boolean, content: @Composable BoxScope.(
 
 /** आवाज़ के साथ एक-एक अक्षर; जगह पहले से तय, ताकि नीचे की चीज़ें न खिसकें */
 @Composable
-private fun KeyCaption(text: String, progress: Float) {
+internal fun KeyCaption(
+    text: String,
+    progress: Float,
+    highlights: List<String> = listOf("Google Gemini.", "free key.", "awake."),
+    size: Int = 27
+) {
     val count = (progress * text.length).toInt().coerceIn(0, text.length)
     val styled = buildAnnotatedString {
         append(text)
-        listOf("Google Gemini.", "free key.", "awake.").forEach { word ->
+        highlights.forEach { word ->
             val start = text.indexOf(word)
             if (start >= 0) addStyle(SpanStyle(color = SpacePink), start, start + word.length)
         }
@@ -343,8 +348,8 @@ private fun KeyCaption(text: String, progress: Float) {
     Text(
         styled,
         color = SpaceText,
-        fontSize = 27.sp,
-        lineHeight = 35.sp,
+        fontSize = size.sp,
+        lineHeight = (size + 8).sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.fillMaxWidth()
     )
@@ -379,7 +384,7 @@ private fun KeySteps() {
 
 /** गोल, पतली border वाला button */
 @Composable
-private fun KeyPill(text: String, fill: Brush, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun KeyPill(text: String, fill: Brush, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Box(
         modifier = Modifier
@@ -402,7 +407,7 @@ private fun KeyPill(text: String, fill: Brush, enabled: Boolean = true, onClick:
 
 /** नीचे वाले जुड़े dots: intro, key, permission, welcome */
 @Composable
-private fun KeyDots(current: Int) {
+internal fun KeyDots(current: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         repeat(4) { i ->
             if (i > 0) Box(Modifier.width(28.dp).height(1.5.dp).background(SpacePurple))
@@ -582,7 +587,7 @@ private fun KeyInputBlock(
 }
 
 @Composable
-private fun KeyMuteButton(muted: Boolean, tint: Color, onClick: () -> Unit) {
+internal fun KeyMuteButton(muted: Boolean, tint: Color, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(48.dp)
