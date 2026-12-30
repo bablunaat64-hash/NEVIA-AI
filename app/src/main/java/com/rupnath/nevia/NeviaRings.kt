@@ -1,117 +1,163 @@
 package com.rupnath.nevia
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+import androidx.compose.ui.unit.sp
 
-// mic के चारों तरफ़ की परतें; style = theme का नंबर
-fun DrawScope.drawMicRings(style: Int, angle: Float, live: Boolean, r: Float) {
-    val spin = if (live && style != 0) angle * 2f else angle
+@Composable
+fun ThemeScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var chosen by remember { mutableIntStateOf(NeviaTheme.current.id) }
+    BackHandler(onBack = onBack)
 
-    fun ring(extra: Float, color: Color, width: Float = 1.5f) =
-        drawCircle(color, r + extra.dp.toPx(), style = Stroke(width.dp.toPx()))
-
-    fun arcs(extra: Float, start: Float, count: Int, sweep: Float, color: Color, width: Float = 2f) {
-        val a = r + extra.dp.toPx()
-        for (k in 0 until count) {
-            drawArc(
-                color, start + k * 360f / count, sweep, false,
-                topLeft = Offset(center.x - a, center.y - a),
-                size = Size(a * 2, a * 2),
-                style = Stroke(width.dp.toPx(), cap = StrokeCap.Round)
-            )
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(LightPink, SoftPink)))
+            .systemBarsPadding()
+            .padding(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("←", color = Plum, fontSize = 28.sp,
+                modifier = Modifier.clickable(onClick = onBack).padding(8.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Theme", color = Plum, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Spacer(Modifier.height(12.dp))
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(NeviaTheme.all) { p -> ThemeCard(p, p.id == chosen) { chosen = p.id } }
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp))
+                .background(Brush.horizontalGradient(listOf(DeepPink, DeepPurple)))
+                .clickable {
+                    NeviaTheme.select(context, chosen)
+                    onBack()
+                }
+                .padding(14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Next", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
     }
+}
 
-    fun point(degree: Float, extra: Float): Offset {
-        val rad = degree * PI.toFloat() / 180f
-        val a = r + extra.dp.toPx()
-        return Offset(center.x + a * cos(rad), center.y + a * sin(rad))
+@Composable
+private fun ThemeCard(p: NeviaPalette, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    val move = rememberInfiniteTransition(label = "preview")
+    val angle = move.animateFloat(
+        0f, 360f,
+        infiniteRepeatable(tween(8000, easing = LinearEasing)), label = "angle"
+    )
+    Column(
+        Modifier
+            .clip(shape)
+            .background(p.cardTop)
+            .border(if (selected) 4.dp else 1.dp, if (selected) p.primary else p.border, shape)
+            .clickable(onClick = onClick)
+            .padding(6.dp)
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.56f).clip(RoundedCornerShape(12.dp))) {
+            Canvas(Modifier.fillMaxSize()) { drawPreview(p) }
+            // घूमती mic परतें अलग Canvas पर
+            Canvas(Modifier.fillMaxSize()) {
+                asPhone {
+                    translate(top = size.height * 0.38f) {
+                        drawMicRings(p.id, angle.value, false, size.width * 0.095f, p)
+                    }
+                }
+            }
+        }
+        Text(
+            if (selected) "✓ " + p.name else p.name,
+            color = p.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(6.dp)
+        )
     }
+}
 
-    when (style) {
-        // नीला: घूमते arc
-        1 -> {
-            arcs(7f, spin, 2, 120f, DeepPink, 2.5f)
-            arcs(14f, -spin, 3, 50f, CyanAccent)
-        }
-        // गुलाबी: धड़कते गोले
-        2 -> for (k in 0..2) {
-            val f = (spin / 360f + k / 3f) % 1f
-            ring(f * 20f, NeonPink.copy(alpha = 1f - f), 2.5f)
-        }
-        // Mint: बिंदुओं का घेरा
-        3 -> for (i in 0 until 16) {
-            drawCircle(DeepPink, 2.dp.toPx(), point(spin + i * 22.5f, 8f))
-            if (i % 2 == 0) drawCircle(NeonPink, 1.5.dp.toPx(), point(-spin + i * 22.5f, 15f))
-        }
-        // सुनहरा: घूमती किरणें
-        4 -> for (i in 0 until 18) {
-            val d = spin + i * 20f
-            val end = if (i % 2 == 0) 17f else 11f
-            drawLine(NeonPink, point(d, 5f), point(d, end), 2.dp.toPx(), StrokeCap.Round)
-        }
-        // बैंगनी रात: दोहरे neon ring
-        5 -> {
-            ring(7f, NeonPink.copy(alpha = 0.35f), 5f)
-            arcs(7f, spin, 2, 140f, NeonPink)
-            ring(15f, CyanAccent.copy(alpha = 0.25f), 4f)
-            arcs(15f, -spin, 2, 110f, CyanAccent)
-        }
-        // Teal: radar घुमाव
-        6 -> {
-            ring(6f, DeepPink.copy(alpha = 0.6f), 1f)
-            ring(16f, DeepPink.copy(alpha = 0.4f), 1f)
-            rotate(spin) {
-                drawCircle(
-                    Brush.sweepGradient(listOf(Color.Transparent, Color.Transparent, NeonPink)),
-                    r + 11.dp.toPx(), style = Stroke(10.dp.toPx())
-                )
-            }
-        }
-        // नारंगी: लपट जैसी परत
-        7 -> for (layer in 0..1) {
-            val flame = Path()
-            for (d in 0..360 step 5) {
-                val wave = 9f + layer * 4f + 4f * sin(d * 9f * PI.toFloat() / 180f)
-                val p = point(d.toFloat(), wave)
-                if (d == 0) flame.moveTo(p.x, p.y) else flame.lineTo(p.x, p.y)
-            }
-            rotate(if (layer == 0) spin else -spin) {
-                drawPath(flame, if (layer == 0) NeonPink else DeepPink, style = Stroke(1.5.dp.toPx()))
-            }
-        }
-        // लाल: टूटे ring
-        8 -> {
-            arcs(8f, spin, 8, 25f, DeepPink, 3f)
-            arcs(16f, -spin, 4, 45f, NeonPink)
-        }
-        // नीली रात: घूमते तारे
-        9 -> {
-            ring(10f, DeepPink.copy(alpha = 0.4f), 1f)
-            for (i in 0 until 8) {
-                val p = point(spin + i * 45f, if (i % 2 == 0) 10f else 18f)
-                val s = (if (i % 2 == 0) 4f else 3f).dp.toPx()
-                drawLine(CyanAccent, Offset(p.x - s, p.y), Offset(p.x + s, p.y), 1.5.dp.toPx(), StrokeCap.Round)
-                drawLine(CyanAccent, Offset(p.x, p.y - s), Offset(p.x, p.y + s), 1.5.dp.toPx(), StrokeCap.Round)
-            }
-        }
-        // Lavender: पहले जैसा
-        else -> if (live) {
-            arcs(12f, spin, 3, 70f, NeonPink.copy(alpha = 0.75f), 1.5f)
-        } else {
-            ring(5f, DeepPink.copy(alpha = 0.35f), 1f)
-            ring(10f, DeepPink.copy(alpha = 0.18f), 1f)
-        }
+// पूरे phone के नाप पर बनाकर छोटा करते हैं, ताकि design असली जैसा दिखे
+private fun DrawScope.asPhone(block: DrawScope.() -> Unit) {
+    val k = size.width / 360.dp.toPx()
+    val extraWidth = size.width - size.width / k
+    val extraHeight = size.height - size.height / k
+    scale(k, Offset.Zero) {
+        inset(0f, 0f, extraWidth, extraHeight, block)
     }
+}
+
+// छोटी Home screen का नक्शा
+private fun DrawScope.drawPreview(p: NeviaPalette) {
+    val w = size.width
+    val h = size.height
+    fun at(x: Float, y: Float) = Offset(w * x, h * y)
+    fun box(x: Float, y: Float, bw: Float, bh: Float, color: Color) =
+        drawRoundRect(color, at(x, y), Size(w * bw, h * bh), CornerRadius(w * 0.05f))
+
+    drawRect(Brush.verticalGradient(listOf(p.background, p.soft)))
+    asPhone { drawNeviaWaves(p) }
+
+    drawCircle(p.primary, w * 0.06f, at(0.12f, 0.07f))
+    drawCircle(p.primary, w * 0.06f, at(0.88f, 0.07f))
+    box(0.32f, 0.055f, 0.36f, 0.03f, p.primary)
+    box(0.08f, 0.13f, 0.34f, 0.025f, p.text)
+
+    // लड़की
+    drawCircle(
+        Brush.radialGradient(listOf(p.primary.copy(alpha = 0.5f), Color.Transparent), at(0.5f, 0.34f), w * 0.4f),
+        w * 0.4f, at(0.5f, 0.34f)
+    )
+    val girl = Brush.verticalGradient(listOf(p.highlight, p.accent), h * 0.2f, h * 0.47f)
+    drawOval(girl, at(0.34f, 0.19f), Size(w * 0.32f, h * 0.18f), alpha = 0.55f)
+    drawCircle(girl, w * 0.11f, at(0.5f, 0.28f))
+    drawArc(girl, 180f, 180f, true, at(0.27f, 0.36f), Size(w * 0.46f, h * 0.18f))
+    drawOval(p.accent, at(0.22f, 0.445f), Size(w * 0.56f, h * 0.045f), style = Stroke(w * 0.015f))
+
+    for (i in 0..2) {
+        val x = 0.07f + i * 0.3f
+        box(x, 0.54f, 0.26f, 0.045f, p.cardTop)
+        box(x, 0.61f, 0.26f, 0.12f, p.cardBottom)
+        drawCircle(if (i == 2) p.accent else p.primary, w * 0.055f, at(x + 0.13f, 0.67f))
+    }
+    box(0.07f, 0.76f, 0.86f, 0.055f, p.cardTop)
+    drawCircle(p.primary, w * 0.05f, at(0.85f, 0.788f))
+
+    box(0.02f, 0.87f, 0.96f, 0.14f, p.cardBottom)
+    for (x in listOf(0.13f, 0.3f, 0.7f, 0.87f)) drawCircle(p.text, w * 0.028f, at(x, 0.93f))
+    drawCircle(p.primary, w * 0.095f, at(0.5f, 0.88f))
 }
