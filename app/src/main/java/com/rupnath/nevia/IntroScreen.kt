@@ -42,13 +42,16 @@ private val introCaptions = listOf(
     "I can handle it all, Boss!"
 )
 
-// Coding हटा दिया गया है, अब सिर्फ़ ये 5 icons
+// क्रम आवाज़ वाला है
 private val introFeatures = listOf(
     IntroFeature("Call", Icons.Filled.Call, -90.0),
-    IntroFeature("Message", Icons.Filled.Chat, -18.0),
-    IntroFeature("Music", Icons.Filled.MusicNote, 54.0),
-    IntroFeature("Phone Control", Icons.Filled.Settings, 126.0),
-    IntroFeature("Reminder", Icons.Filled.Notifications, 198.0)
+    IntroFeature("Message", Icons.Filled.Chat, -45.0),
+    IntroFeature("Music", Icons.Filled.MusicNote, 0.0),
+    IntroFeature("Coding", Icons.Filled.Code, 45.0),
+    IntroFeature("Phone Control", Icons.Filled.Settings, 90.0),
+    IntroFeature("Apps", Icons.Filled.Apps, 135.0),
+    IntroFeature("WhatsApp", Icons.Filled.Send, 225.0),
+    IntroFeature("Alarm", Icons.Filled.Notifications, 180.0)
 )
 
 private val IntroText = Color(0xFFEBDDFF)
