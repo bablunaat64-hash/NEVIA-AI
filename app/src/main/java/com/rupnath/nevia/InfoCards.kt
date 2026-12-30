@@ -28,6 +28,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+// Home के गहरे रंग
+private val cardText = Color(0xFFF4ECFF)
+private val cardSoft = Color(0xFFBBA8E0)
+private val cardAccent = Color(0xFFFF5CE1)   // pink
+private val cardBlue = Color(0xFF2FB4FF)     // blue
 private val green = Color(0xFF12B76A)
 
 @Composable
@@ -68,11 +73,11 @@ fun BatteryCard(modifier: Modifier) {
             val h = size.height
             val top = h * 0.1f
             drawRoundRect(
-                DeepPink, Offset(w * 0.3f, 0f), Size(w * 0.4f, top * 1.5f),
+                cardAccent, Offset(w * 0.3f, 0f), Size(w * 0.4f, top * 1.5f),
                 CornerRadius(3.dp.toPx())
             )
             drawRoundRect(
-                DeepPink, Offset(0f, top), Size(w, h - top),
+                cardAccent, Offset(0f, top), Size(w, h - top),
                 CornerRadius(7.dp.toPx()), style = Stroke(2.5.dp.toPx())
             )
             val gap = 4.dp.toPx()
@@ -81,7 +86,7 @@ fun BatteryCard(modifier: Modifier) {
             val color = when {
                 charging -> green
                 percent in 0..20 -> Color(0xFFE5484D)
-                else -> Color(0xFF4C6BFF)
+                else -> cardBlue
             }
             drawRoundRect(
                 color, Offset(gap, h - gap - fill), Size(w - gap * 2, fill),
@@ -100,13 +105,13 @@ fun BatteryCard(modifier: Modifier) {
                     close()
                 }
                 drawPath(bolt, Color.White)
-                drawPath(bolt, Plum, style = Stroke(1.dp.toPx()))
+                drawPath(bolt, Color(0xFF1B0B45), style = Stroke(1.dp.toPx()))
             }
         }
         Spacer(Modifier.height(4.dp))
         Text(
             if (percent < 0) "--" else "$percent%",
-            color = Plum, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold
+            color = cardText, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold
         )
     }
 }
@@ -119,10 +124,10 @@ fun NetworkCard(modifier: Modifier) {
     CardBox(modifier) {
         Box(Modifier.size(84.dp, 60.dp)) {
             Canvas(Modifier.size(52.dp, 44.dp).align(Alignment.TopCenter)) {
-                val faded = DeepPink.copy(alpha = 0.2f)
+                val faded = cardAccent.copy(alpha = 0.2f)
                 fun color(i: Int) = when {
-                    net.level < 0 -> DeepPink.copy(alpha = 0.45f)
-                    i <= net.level -> DeepPink
+                    net.level < 0 -> cardAccent.copy(alpha = 0.45f)
+                    i <= net.level -> cardAccent
                     else -> faded
                 }
                 if (net.isWifi) {
@@ -150,14 +155,14 @@ fun NetworkCard(modifier: Modifier) {
             }
             if (offline) {
                 Text(
-                    "Offline", color = Plum, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    "Offline", color = cardSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             } else {
-                // reference जैसा: नीचे दाईं तरफ़ गोले में 5G / 4G
+                // नीचे दाईं तरफ़ गोले में 5G / 4G
                 Box(
                     Modifier.align(Alignment.BottomEnd).size(34.dp)
-                        .background(DeepPink, CircleShape),
+                        .background(Brush.verticalGradient(listOf(Color(0xFF906CEB), Color(0xFF5731D9))), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -212,10 +217,10 @@ fun PulseCard(modifier: Modifier) {
                     cubicTo(cx + w * 0.22f, -h * 0.05f, cx + w * 0.38f, h * 0.45f, cx, h * 0.8f)
                     close()
                 }
-                drawPath(path, NeonPink)
+                drawPath(path, cardAccent)
             }
             drawArc(
-                DeepPink, angle, 270f, false,
+                cardBlue, angle, 270f, false,
                 Offset(0f, h * 0.55f), Size(w, h * 0.4f),
                 style = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
             )
@@ -231,7 +236,7 @@ fun PulseCard(modifier: Modifier) {
                 x += 2f
             }
             drawPath(
-                path, NeonPink,
+                path, cardAccent,
                 style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
         }
