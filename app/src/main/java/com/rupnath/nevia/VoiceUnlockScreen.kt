@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -67,8 +68,12 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Good = Color(0xFF1B8A3E)
-private val Bad = Color(0xFFC62828)
+// हरा भरने के लिए; लिखावट के रंग theme के हिसाब से
+private val GoodFill = Color(0xFF1B8A3E)
+private val Good: Color
+    get() = if (NeviaTheme.current.dark) Color(0xFF6EE7A0) else GoodFill
+private val Bad: Color
+    get() = if (NeviaTheme.current.dark) Color(0xFFFF8A80) else Color(0xFFC62828)
 
 private enum class Page { Summary, Menu, Lock, Code }
 
@@ -240,6 +245,7 @@ fun VoiceUnlockScreen(onBack: () -> Unit) {
     if (askDelete) {
         AlertDialog(
             onDismissRequest = { askDelete = false },
+            containerColor = NeviaTheme.current.cardTop,
             title = { Text("लॉक और कोड हटाएँ?", color = Plum, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
@@ -350,13 +356,13 @@ fun VoiceUnlockScreen(onBack: () -> Unit) {
                     Modifier.fillMaxWidth().glass(22).padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Shield, null, tint = DeepPurple,
+                    Icon(Icons.Rounded.Shield, null, tint = DeepPink,
                         modifier = Modifier.size(26.dp))
                     Spacer(Modifier.width(12.dp))
                     Text("Encryption Status", color = Plum, fontSize = 16.sp,
                         fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Row(
-                        Modifier.clip(RoundedCornerShape(20.dp)).background(Good)
+                        Modifier.clip(RoundedCornerShape(20.dp)).background(GoodFill)
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -407,7 +413,7 @@ fun VoiceUnlockScreen(onBack: () -> Unit) {
                     }
                     Row(
                         Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(32.dp))
-                            .background(Color.White)
+                            .background(NeviaTheme.current.cardTop)
                             .border(2.dp, CardBorder, RoundedCornerShape(32.dp))
                             .clickable { askDelete = true }
                             .padding(horizontal = 8.dp),
@@ -571,7 +577,7 @@ fun VoiceUnlockScreen(onBack: () -> Unit) {
                     Modifier.fillMaxWidth().glass(20).padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Info, null, tint = DeepPurple)
+                    Icon(Icons.Rounded.Info, null, tint = DeepPink)
                     Spacer(Modifier.width(12.dp))
                     Text("सही सीक्रेट कोड के बिना NEVIA आवाज़ से फ़ोन अनलॉक नहीं करेगी।",
                         color = Plum, fontSize = 12.sp)
@@ -625,14 +631,14 @@ private fun SavedRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(62.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFFF3E8FF)),
+            Modifier.size(62.dp).clip(RoundedCornerShape(18.dp)).background(SoftPink),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, null, tint = DeepPurple, modifier = Modifier.size(30.dp))
+            Icon(icon, null, tint = DeepPink, modifier = Modifier.size(30.dp))
             if (done) {
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(3.dp).size(20.dp)
-                        .clip(CircleShape).background(Good),
+                        .clip(CircleShape).background(GoodFill),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Rounded.Check, null, tint = Color.White,
@@ -658,9 +664,9 @@ private fun RowScope.OptionBox(icon: ImageVector, title: String, line: String, o
         verticalArrangement = Arrangement.Center
     ) {
         Box(
-            Modifier.size(58.dp).clip(CircleShape).background(Color(0xFFE6E0FF)),
+            Modifier.size(58.dp).clip(CircleShape).background(SoftPink),
             contentAlignment = Alignment.Center
-        ) { Icon(icon, null, tint = DeepPurple, modifier = Modifier.size(32.dp)) }
+        ) { Icon(icon, null, tint = DeepPink, modifier = Modifier.size(32.dp)) }
         Spacer(Modifier.height(8.dp))
         Text(title, color = Plum, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
         Text(line, color = Plum, fontSize = 11.sp, textAlign = TextAlign.Center)
@@ -689,7 +695,7 @@ private fun CodeCard(
             textStyle = TextStyle(color = Plum, fontSize = 17.sp),
             modifier = Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFFEFEBFF))
+                .background(SoftPink)
                 .border(1.5.dp, CardBorder, RoundedCornerShape(24.dp))
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             decorationBox = { field ->
@@ -722,11 +728,18 @@ private fun MainButton(text: String, icon: ImageVector? = null, onClick: () -> U
 @Composable
 private fun UnlockBanner(icon: ImageVector) {
     val shape = RoundedCornerShape(28.dp)
+    val first = NeonPink
+    val second = CyanAccent
+    val dark = lerp(DeepPurple, Color.Black, 0.7f)
     Box(
         Modifier.fillMaxWidth().height(160.dp).clip(shape)
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF2E0666), Color(0xFF12043F), Color(0xFF06185C))
+                    listOf(
+                        lerp(DeepPurple, Color.Black, 0.5f),
+                        dark,
+                        lerp(DeepPink, Color.Black, 0.6f)
+                    )
                 )
             )
             .border(2.dp, DeepPink, shape),
@@ -740,15 +753,15 @@ private fun UnlockBanner(icon: ImageVector) {
                 val left = w * (0.10f + i * 0.026f)
                 val right = w * (0.69f + i * 0.026f)
                 val y = h * 0.47f
-                drawLine(Color(0xFFE24BFF), Offset(left, y - h * t), Offset(left, y + h * t),
+                drawLine(first, Offset(left, y - h * t), Offset(left, y + h * t),
                     4.dp.toPx(), StrokeCap.Round)
-                drawLine(Color(0xFF28D7FF), Offset(right, y - h * t), Offset(right, y + h * t),
+                drawLine(second, Offset(right, y - h * t), Offset(right, y + h * t),
                     4.dp.toPx(), StrokeCap.Round)
             }
             listOf(0.86f, 0.62f, 0.38f).forEach { part ->
                 val ring = Size(w * part, h * 0.2f * part)
                 drawOval(
-                    Brush.horizontalGradient(listOf(Color(0xFFE24BFF), Color(0xFF28D7FF))),
+                    Brush.horizontalGradient(listOf(first, second)),
                     Offset((w - ring.width) / 2f, h * 0.86f - ring.height / 2f),
                     ring,
                     style = Stroke(2.dp.toPx())
@@ -757,12 +770,8 @@ private fun UnlockBanner(icon: ImageVector) {
         }
         Box(
             Modifier.padding(bottom = 10.dp).size(96.dp).clip(CircleShape)
-                .background(Color(0xFF12043F))
-                .border(
-                    5.dp,
-                    Brush.linearGradient(listOf(Color(0xFFE24BFF), Color(0xFF28D7FF))),
-                    CircleShape
-                ),
+                .background(dark)
+                .border(5.dp, Brush.linearGradient(listOf(first, second)), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, null, tint = Color.White, modifier = Modifier.size(46.dp))
@@ -817,6 +826,7 @@ private fun RowScope.PinKey(key: Char, filled: Boolean, onClick: () -> Unit) {
 @Composable
 private fun PatternPad(value: String, onChange: (String) -> Unit) {
     val change by rememberUpdatedState(onChange)
+    val idle = SoftText.copy(alpha = 0.45f)
     Canvas(
         Modifier.fillMaxWidth(0.8f).aspectRatio(1f).pointerInput(Unit) {
             awaitEachGesture {
@@ -862,7 +872,7 @@ private fun PatternPad(value: String, onChange: (String) -> Unit) {
         }
         for (i in 0..8) {
             val used = ('1' + i) in value
-            drawCircle(if (used) DeepPink else Color(0xFFC9BCF7), 13.dp.toPx(), center(i))
+            drawCircle(if (used) DeepPink else idle, 13.dp.toPx(), center(i))
         }
     }
 }
