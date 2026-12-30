@@ -35,6 +35,9 @@ object NeviaTheme {
     private const val PREFS = "nevia_theme"
     private const val KEY = "theme_id"
 
+    // पहली बार install पर यही theme (9 = नीली रात)
+    private const val DEFAULT_ID = 9
+
     // क्रम: primary, accent, soft, background, text, deep,
     // highlight, border, softText, shadow, cardTop, cardBottom
     val all = listOf(
@@ -70,16 +73,17 @@ object NeviaTheme {
             0xFF38D5FF, 0xFF3F6FE0, 0xFFB2C4F0, 0xFF010512, 0xFF102356, 0xFF081538)
     )
 
-    var current by mutableStateOf(all[0])
+    var current by mutableStateOf(all[DEFAULT_ID])
         private set
 
     fun load(context: Context) {
-        val id = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY, 0)
-        current = all.getOrElse(id) { all[0] }
+        val id = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY, DEFAULT_ID)
+        current = all.getOrElse(id) { all[DEFAULT_ID] }
     }
 
     fun select(context: Context, id: Int) {
-        current = all.getOrElse(id) { all[0] }
+        current = all.getOrElse(id) { all[DEFAULT_ID] }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putInt(KEY, current.id).apply()
     }
