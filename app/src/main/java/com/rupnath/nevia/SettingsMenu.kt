@@ -56,6 +56,23 @@ private val voiceUnlockIcon: ImageVector =
         )
         .build()
 
+// Theme का SVG icon: रंगों की तख़्ती
+private val themeIcon: ImageVector =
+    ImageVector.Builder("Theme", 24.dp, 24.dp, 24f, 24f)
+        .addPath(
+            pathData = addPathNodes(
+                "M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99" +
+                    "0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8z" +
+                    "M6.5 10a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3z" +
+                    "M9.5 6a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3z" +
+                    "M14.5 6a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3z" +
+                    "M17.5 10a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3z"
+            ),
+            pathFillType = PathFillType.EvenOdd,
+            fill = SolidColor(Color.Black)
+        )
+        .build()
+
 // menu में नई चीज़ जोड़नी हो तो इस list में जोड़ें
 private val menuEntries = listOf(
     MenuEntry("key", "API Key", "Gemini key डालें या बदलें", Icons.Rounded.VpnKey),
@@ -63,13 +80,15 @@ private val menuEntries = listOf(
     MenuEntry("permissions", "Permissions", "Phone की इजाज़तें", Icons.Rounded.Security),
     MenuEntry("advanced", "एडवांस परमिशन", "Accessibility, battery और बाकी खास इजाज़तें", Icons.Rounded.Accessibility),
     MenuEntry("unlock", "Voice Unlock", "आवाज़ से फ़ोन लॉक और अनलॉक", voiceUnlockIcon),
-    MenuEntry("myvoice", "जगाने वाले शब्द", "\"सुनो\" और \"मेरा काम करो\"", Icons.Rounded.Mic)
+    MenuEntry("myvoice", "जगाने वाले शब्द", "\"सुनो\" और \"मेरा काम करो\"", Icons.Rounded.Mic),
+    MenuEntry("theme", "Theme", "रंग और design बदलें", themeIcon)
 )
 
 @Composable
 fun SoftCard(selected: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
     val shape = RoundedCornerShape(22.dp)
-    val fill = if (selected) listOf(DeepPink, DeepPurple) else listOf(Color.White, Color(0xFFECEAFF))
+    val theme = NeviaTheme.current
+    val fill = if (selected) listOf(DeepPink, DeepPurple) else listOf(theme.cardTop, theme.cardBottom)
     Row(
         Modifier
             .fillMaxWidth()
@@ -90,6 +109,7 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var showUnlock by remember { mutableStateOf(false) }
     var showMyVoice by remember { mutableStateOf(false) }
+    var showTheme by remember { mutableStateOf(false) }
 
     BackHandler(enabled = open, onBack = onClose)
 
@@ -103,6 +123,9 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
             onClose()
         } else if (id == "myvoice") {
             showMyVoice = true
+            onClose()
+        } else if (id == "theme") {
+            showTheme = true
             onClose()
         } else {
             onPick(id)
@@ -145,7 +168,7 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color.White)
+                    .background(NeviaTheme.current.cardTop)
                     .border(2.dp, CardBorder, RoundedCornerShape(22.dp))
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -194,6 +217,11 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
     if (showMyVoice) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
             MyVoiceScreen(onBack = { showMyVoice = false })
+        }
+    }
+    if (showTheme) {
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+            ThemeScreen(onBack = { showTheme = false })
         }
     }
 }
