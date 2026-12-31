@@ -44,6 +44,7 @@ private class MenuEntry(val id: String, val title: String, val about: String)
 
 // menu में नई चीज़ जोड़नी हो तो इस list में जोड़ें
 private val menuEntries = listOf(
+    MenuEntry("about", "About NEVIA AI", "ऐप, developer और मदद"),
     MenuEntry("key", "API Key", "Gemini key डालें या बदलें"),
     MenuEntry("voice", "आवाज़", "NEVIA की आवाज़ चुनें"),
     MenuEntry("permissions", "Permissions", "Phone की इजाज़तें"),
@@ -246,6 +247,11 @@ private fun MenuIcon(id: String, modifier: Modifier) {
             drawRoundRect(white, at(x, y), Size(w * u, h * u), CornerRadius(r * u), style = line)
 
         when (id) {
+            "about" -> {
+                ring(12f, 12f, 9f)
+                seg(12f, 11f, 12f, 17f)
+                dot(12f, 7.5f, 1.3f)
+            }
             "key" -> {
                 ring(8f, 15f, 4.5f)
                 seg(11.5f, 11.5f, 20f, 3f)
@@ -320,6 +326,7 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var showUnlock by remember { mutableStateOf(false) }
     var showMyVoice by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
     var showTheme by remember { mutableStateOf(false) }
 
     // अंदर वाली screen और menu दोनों साथ बंद होते हैं
@@ -338,7 +345,9 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
         delay(180L)
         picked = null
         // इन तीन screen के पीछे menu खुला रहता है, ताकि लड़की छिपी रहे
-        if (id == "unlock") {
+        if (id == "about") {
+            showAbout = true
+        } else if (id == "unlock") {
             showUnlock = true
         } else if (id == "myvoice") {
             showMyVoice = true
@@ -404,6 +413,9 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
             MyVoiceScreen(onBack = closeAll)
         }
+    }
+    if (showAbout) {
+        AboutScreen(onBack = { showAbout = false })
     }
     if (showTheme) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
