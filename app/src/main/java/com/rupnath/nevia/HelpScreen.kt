@@ -32,8 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private const val SUPPORT_EMAIL = "teamneviaai@gmail.com"
-private val HelpAccent = Color(0xFFA78BFA)
-private val HelpMuted = Color(0xFFC9C2EA)
 
 private class Problem(val title: String, val icon: ImageVector, val fix: String)
 
@@ -67,6 +65,7 @@ private val problems = listOf(
 @Composable
 fun HelpScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val t = NeviaTheme.current
     var open by remember { mutableStateOf(-1) }
     var page by remember { mutableStateOf("") }
     val close: () -> Unit = { page = "" }
@@ -86,7 +85,7 @@ fun HelpScreen(onBack: () -> Unit) {
 
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF1E1040), Color(0xFF08070D))))
+            .background(Brush.verticalGradient(listOf(t.background, t.soft, t.background)))
             // पीछे वाली screen पर touch न जाए
             .pointerInput(Unit) { detectTapGestures { } }
             .systemBarsPadding()
@@ -98,16 +97,16 @@ fun HelpScreen(onBack: () -> Unit) {
             Modifier.fillMaxWidth().clickable { onBack() }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.ArrowBack, "Back", tint = HelpAccent)
+            Icon(Icons.Rounded.ArrowBack, "Back", tint = t.primary)
             Spacer(Modifier.width(12.dp))
-            Text("Help & Support", color = HelpAccent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Help & Support", color = t.primary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
 
         HelpTitle("Common problems")
         problems.forEachIndexed { i, problem ->
             HelpCard(problem.icon, problem.title, onClick = { open = if (open == i) -1 else i }) {
                 if (open == i) {
-                    Text(problem.fix, color = HelpMuted, fontSize = 17.sp, lineHeight = 26.sp)
+                    Text(problem.fix, color = t.softText, fontSize = 17.sp, lineHeight = 26.sp)
                 }
             }
         }
@@ -121,7 +120,7 @@ fun HelpScreen(onBack: () -> Unit) {
         HelpTitle("Still not solved?")
         Text(
             "Email us at $SUPPORT_EMAIL and describe your problem. We will do our best to help you.",
-            color = HelpMuted, fontSize = 17.sp, lineHeight = 26.sp
+            color = t.softText, fontSize = 17.sp, lineHeight = 26.sp
         )
         HelpCard(Icons.Rounded.Send, "Email Support", onClick = { emailSupport(context) })
         HelpCard(Icons.Rounded.PlayArrow, "YouTube: Rupnath AI Lab", onClick = {
@@ -149,7 +148,7 @@ private fun openHelpLink(context: Context, intent: Intent) {
 
 @Composable
 private fun HelpTitle(text: String) {
-    Text(text, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+    Text(text, color = NeviaTheme.current.text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable
@@ -159,20 +158,22 @@ private fun HelpCard(
     onClick: () -> Unit,
     content: @Composable () -> Unit = {}
 ) {
+    val t = NeviaTheme.current
     val shape = RoundedCornerShape(22.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(Color(0xFF17122B))
-            .border(1.dp, Color(0xFF3B2D63), shape).clickable(onClick = onClick).padding(16.dp),
+        Modifier.fillMaxWidth().clip(shape)
+            .background(Brush.verticalGradient(listOf(t.cardTop, t.cardBottom)))
+            .border(1.dp, t.border, shape).clickable(onClick = onClick).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF5B2FC9)))),
+                    .background(Brush.linearGradient(listOf(t.primary, t.deep))),
                 contentAlignment = Alignment.Center
             ) { Icon(icon, null, Modifier.size(26.dp), tint = Color.White) }
             Spacer(Modifier.width(14.dp))
-            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = t.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         content()
     }
