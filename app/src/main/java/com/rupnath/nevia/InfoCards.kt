@@ -142,10 +142,16 @@ fun WeatherCard(modifier: Modifier) {
     val night = hour >= 19 || hour < 6
     val code = weather?.code ?: 0
 
+    var open by remember { mutableStateOf(false) }
+    if (open) WeatherScreen { open = false }
+
     CardBox(
         modifier,
         onClick = {
-            if (allowed) refresh()
+            if (allowed) {
+                refresh()
+                open = true
+            }
             else permission.launch(
                 arrayOf(
                     Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -252,9 +258,12 @@ fun SpeedCard(modifier: Modifier) {
         else -> "${(mbps * 1000).roundToInt()} Kbps"
     }
 
+    var open by remember { mutableStateOf(false) }
+    if (open) SpeedScreen { open = false }
+
     CardBox(
         modifier,
-        onClick = {},
+        onClick = { open = true },
         value = value,
         label = if (net.label == "Offline") "Speed" else "${net.label} Speed"
     ) {
