@@ -158,14 +158,14 @@ fun MenuRow(onClick: (String) -> Unit) {
 }
 
 @Composable
-fun InfoRow() {
+fun InfoRow(onMemory: () -> Unit) {
     Row(
         Modifier.padding(horizontal = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        BatteryCard(Modifier.weight(1f))
-        NetworkCard(Modifier.weight(1f))
-        PulseCard(Modifier.weight(1f))
+        WeatherCard(Modifier.weight(1f))
+        SpeedCard(Modifier.weight(1f))
+        MemoryCard(Modifier.weight(1f), onMemory)
     }
 }
 
