@@ -174,8 +174,13 @@ object NeviaMemory {
         if (!data.enabled) return ""
         return buildString {
             appendLine("User के बारे में याद रखी बातें (ज़रूरत हो तभी इस्तेमाल करें):")
+            appendLine(
+                "ज़रूरी: 'Boss' सिर्फ़ पुकारने का शब्द है, User का नाम नहीं। " +
+                    "User अपना नाम पूछें तो नीचे लिखी बातों में से उनका असली नाम बताएँ। " +
+                    "असली नाम कहीं न लिखा हो तो कहें कि नाम अभी याद नहीं है।"
+            )
             if (data.name.isNotBlank()) appendLine("नाम: ${data.name}")
-            if (data.callMe.isNotBlank()) appendLine("इन्हें इस नाम से बुलाएँ: ${data.callMe}")
+            if (data.callMe.isNotBlank()) appendLine("इन्हें पुकारें (यह असली नाम नहीं है): ${data.callMe}")
             if (data.language.isNotBlank()) appendLine("पसंद की भाषा: ${data.language}")
             if (data.likes.isNotBlank()) appendLine("पसंद: ${data.likes}")
             data.items.forEach { appendLine("- ${it.text} ${it.due}") }
