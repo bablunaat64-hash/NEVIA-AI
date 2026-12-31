@@ -35,27 +35,43 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.delay
 
 // रंग चुनी हुई theme से आते हैं
 private val DeleteRed: Color
     get() = if (NeviaTheme.current.dark) Color(0xFFFF8A80) else Color(0xFFD81B45)
 private val LineColor: Color get() = CardBorder.copy(alpha = 0.45f)
 
-private class MemoryEdit(val title: String, val value: String, val save: (String) -> Unit)
+// item = null मतलब नई याद
+private class ItemEdit(val item: MemoryItem?)
 private class MemoryConfirm(val message: String, val action: () -> Unit)
 
 @Composable
 fun YaadeinScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var data by remember { mutableStateOf(NeviaMemory.load(context)) }
-    var edit by remember { mutableStateOf<MemoryEdit?>(null) }
+    var edit by remember { mutableStateOf<ItemEdit?>(null) }
     var confirm by remember { mutableStateOf<MemoryConfirm?>(null) }
 
     BackHandler(onBack = onBack)
 
-    fun update(new: MemoryData) {
-        data = new
+    // Live में बोली गई नई याद भी तुरंत दिखे
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1500)
+            data = NeviaMemory.load(context)
+        }
+    }
+
+    // हर बदलाव ताज़ा data पर, ताकि Live वाली याद न मिटे
+    fun update(change: (MemoryData) -> MemoryData) {
+        val new = change(NeviaMemory.load(context))
         NeviaMemory.save(context, new)
+        data = new
     }
 
     Column(
@@ -66,21 +82,12 @@ fun YaadeinScreen(onBack: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp)
     ) {
-        // ऊपर: वापस और नाम
         Spacer(Modifier.height(6.dp))
         Box(Modifier.fillMaxWidth().height(58.dp)) {
             RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "वापस", onBack)
             MemoryTitle(Modifier.align(Alignment.Center))
         }
-        Text(
-            "NEVIA आपके बारे में क्या याद रखती है",
-            color = Plum,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(16.dp))
 
         // यादें चालू / बंद
         Row(
@@ -96,93 +103,51 @@ fun YaadeinScreen(onBack: () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
-            MemorySwitch(data.enabled) { update(data.copy(enabled = it)) }
+            MemorySwitch(data.enabled) { on -> update { it.copy(enabled = on) } }
         }
         Spacer(Modifier.height(18.dp))
 
-        // मेरे बारे में
-        Column(
-            Modifier.fillMaxWidth().memoryCard(24)
-                .padding(start = 20.dp, end = 18.dp, top = 10.dp, bottom = 6.dp)
-        ) {
-            MemoryHeading(Icons.Rounded.Person, "मेरे बारे में")
-            Spacer(Modifier.height(6.dp))
-            AboutRow("नाम", data.name) {
-                edit = MemoryEdit("नाम", data.name) { update(data.copy(name = it)) }
-            }
-            HorizontalDivider(color = LineColor)
-            AboutRow("मुझे क्या बुलाएँ", data.callMe) {
-                edit = MemoryEdit("मुझे क्या बुलाएँ", data.callMe) { update(data.copy(callMe = it)) }
-            }
-            HorizontalDivider(color = LineColor)
-            AboutRow("भाषा", data.language) {
-                edit = MemoryEdit("भाषा", data.language) { update(data.copy(language = it)) }
-            }
-            HorizontalDivider(color = LineColor)
-            AboutRow("पसंद", data.likes) {
-                edit = MemoryEdit("पसंद", data.likes) { update(data.copy(likes = it)) }
-            }
-        }
-        Spacer(Modifier.height(18.dp))
+        Text(
+            if (data.items.isEmpty()) "अभी कोई याद नहीं" else "${data.items.size} बातें याद हैं",
+            color = SoftText,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
+        )
 
-        // याद रखी बातें
-        Column(
-            Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(NeviaTheme.current.cardBottom.copy(alpha = 0.8f))
-                .padding(5.dp)
-        ) {
-            Box(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 6.dp)) {
-                MemoryHeading(Icons.Rounded.Star, "याद रखी बातें")
-            }
-            if (data.items.isEmpty()) {
-                Text("अभी कोई याद नहीं", color = SoftText, fontSize = 14.sp, modifier = Modifier.padding(12.dp))
-            }
-            data.items.forEachIndexed { index, item ->
-                if (index > 0) Spacer(Modifier.height(7.dp))
-                Row(
-                    Modifier.fillMaxWidth().memoryCard(20).heightIn(min = 52.dp)
-                        .padding(start = 22.dp, end = 11.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val icon = memoryIcon(item.text)
-                    Icon(
-                        icon,
-                        null,
-                        tint = if (icon == Icons.Rounded.Favorite) NeonPink else DeepPink,
-                        modifier = Modifier.size(32.dp)
-                    )
-                    Spacer(Modifier.width(20.dp))
-                    Text(
-                        item.text,
-                        color = Plum,
-                        fontSize = 15.sp,
-                        lineHeight = 19.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Box(Modifier.width(1.5.dp).height(36.dp).background(LineColor))
-                    Spacer(Modifier.width(14.dp))
-                    SmallButton(Icons.Rounded.Edit, "बदलें", DeepPink) {
-                        edit = MemoryEdit("याद बदलें", item.text) { text ->
-                            if (text.isNotEmpty()) {
-                                update(data.copy(items = data.items.map {
-                                    if (it.id == item.id) it.copy(text = text) else it
-                                }))
-                            }
-                        }
+        // सबसे नई याद ऊपर
+        data.items.asReversed().forEach { item ->
+            Row(
+                Modifier.fillMaxWidth().memoryCard(20)
+                    .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val icon = if (item.due.isNotEmpty()) Icons.Rounded.CalendarMonth else memoryIcon(item.text)
+                Icon(icon, null, tint = DeepPink, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(item.text, color = Plum, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+                    if (item.due.isNotEmpty()) {
+                        Text(
+                            "याद दिलाना: " + niceDate(item.due) + if (item.yearly) " (हर साल)" else "",
+                            color = DeepPink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                    Spacer(Modifier.width(16.dp))
-                    SmallButton(Icons.Rounded.DeleteOutline, "मिटाएँ", DeleteRed) {
-                        confirm = MemoryConfirm("यह याद मिटाएँ?") {
-                            update(data.copy(items = data.items.filter { it.id != item.id }))
-                        }
+                    Text(savedAt(item.id), color = SoftText, fontSize = 11.sp)
+                }
+                Spacer(Modifier.width(8.dp))
+                SmallButton(Icons.Rounded.Edit, "बदलें", DeepPink) { edit = ItemEdit(item) }
+                Spacer(Modifier.width(8.dp))
+                SmallButton(Icons.Rounded.DeleteOutline, "मिटाएँ", DeleteRed) {
+                    confirm = MemoryConfirm("यह याद मिटाएँ?") {
+                        update { old -> old.copy(items = old.items.filter { it.id != item.id }) }
                     }
                 }
             }
+            Spacer(Modifier.height(10.dp))
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(6.dp))
 
         // नई याद
         Row(
@@ -192,14 +157,7 @@ fun YaadeinScreen(onBack: () -> Unit) {
                 .shadow(8.dp, CircleShape, ambientColor = DeepPink, spotColor = DeepPink)
                 .clip(CircleShape)
                 .background(Brush.horizontalGradient(listOf(DeepPurple, DeepPink, NeonPink)))
-                .clickable {
-                    edit = MemoryEdit("नई याद", "") { text ->
-                        if (text.isNotEmpty()) {
-                            val item = MemoryItem(System.currentTimeMillis(), text)
-                            update(data.copy(items = data.items + item))
-                        }
-                    }
-                },
+                .clickable { edit = ItemEdit(null) },
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -217,7 +175,7 @@ fun YaadeinScreen(onBack: () -> Unit) {
                 .align(Alignment.CenterHorizontally)
                 .clickable {
                     confirm = MemoryConfirm("सारी यादें और आपकी जानकारी मिटाएँ?") {
-                        update(MemoryData(enabled = data.enabled))
+                        update { MemoryData(enabled = it.enabled) }
                     }
                 }
                 .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -242,21 +200,62 @@ fun YaadeinScreen(onBack: () -> Unit) {
     }
 
     edit?.let { current ->
-        var text by remember(current) { mutableStateOf(current.value) }
+        var text by remember(current) { mutableStateOf(current.item?.text ?: "") }
+        var due by remember(current) { mutableStateOf(current.item?.due ?: "") }
+        var yearly by remember(current) { mutableStateOf(current.item?.yearly ?: false) }
         AlertDialog(
             onDismissRequest = { edit = null },
             containerColor = NeviaTheme.current.cardTop,
-            title = { Text(current.title, color = Plum) },
+            title = { Text(if (current.item == null) "नई याद" else "याद बदलें", color = Plum) },
             text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it.take(300) },
-                    textStyle = TextStyle(color = Plum, fontSize = 16.sp)
-                )
+                Column {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it.take(300) },
+                        textStyle = TextStyle(color = Plum, fontSize = 16.sp)
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = {
+                            val start = runCatching { LocalDate.parse(due) }.getOrDefault(LocalDate.now())
+                            android.app.DatePickerDialog(
+                                context,
+                                { _, y, m, d -> due = LocalDate.of(y, m + 1, d).toString() },
+                                start.year, start.monthValue - 1, start.dayOfMonth
+                            ).show()
+                        }) {
+                            Text(if (due.isEmpty()) "तारीख चुनें" else niceDate(due), color = DeepPink)
+                        }
+                        if (due.isNotEmpty()) {
+                            TextButton(onClick = {
+                                due = ""
+                                yearly = false
+                            }) { Text("तारीख हटाएँ", color = SoftText) }
+                        }
+                    }
+                    if (due.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = yearly, onCheckedChange = { yearly = it })
+                            Text("हर साल याद दिलाएँ", color = Plum, fontSize = 14.sp)
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    current.save(text.trim())
+                    val clean = text.trim()
+                    if (clean.isNotEmpty()) {
+                        val item = current.item
+                        update { old ->
+                            if (item == null) {
+                                val new = MemoryItem(System.currentTimeMillis(), clean, due, yearly)
+                                old.copy(items = old.items + new)
+                            } else {
+                                old.copy(items = old.items.map {
+                                    if (it.id == item.id) it.copy(text = clean, due = due, yearly = yearly) else it
+                                })
+                            }
+                        }
+                    }
                     edit = null
                 }) { Text("सेव करें", color = DeepPink) }
             },
@@ -283,7 +282,6 @@ fun YaadeinScreen(onBack: () -> Unit) {
         )
     }
 }
-
 private fun Modifier.memoryCard(radius: Int): Modifier {
     val shape = RoundedCornerShape(radius.dp)
     val theme = NeviaTheme.current
@@ -381,25 +379,6 @@ private fun MemorySwitch(on: Boolean, onChange: (Boolean) -> Unit) {
         Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White))
     }
 }
-
-@Composable
-private fun MemoryHeading(icon: ImageVector, title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = DeepPink, modifier = Modifier.size(34.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(title, color = Plum, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun AboutRow(label: String, value: String, onEdit: () -> Unit) {
-    Row(Modifier.heightIn(min = 40.dp).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Plum, fontSize = 16.sp, modifier = Modifier.width(126.dp))
-        Text(value.ifBlank { "-" }, color = Plum, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        SmallButton(Icons.Rounded.Edit, "$label बदलें", DeepPink, onEdit)
-    }
-}
-
 @Composable
 private fun SmallButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     Box(
@@ -420,3 +399,14 @@ private fun memoryIcon(text: String): ImageVector = when {
     "फ़ोन" in text || "मोबाइल" in text || "नंबर" in text -> Icons.Rounded.Call
     else -> Icons.Rounded.Star
 }
+
+// "2027-01-05" -> "5 Jan 2027"
+private fun niceDate(due: String): String = runCatching {
+    val date = LocalDate.parse(due)
+    val month = date.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault())
+    "${date.dayOfMonth} $month ${date.year}"
+}.getOrDefault(due)
+
+// id ही सेव करने का समय है
+private fun savedAt(time: Long): String =
+    SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(time))
