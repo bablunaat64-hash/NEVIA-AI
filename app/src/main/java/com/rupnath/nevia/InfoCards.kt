@@ -1,15 +1,16 @@
 package com.rupnath.nevia
 
-import android.content.BroadcastReceiver
+import android.Manifest
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.BatteryManager
+import android.content.pm.PackageManager
+import android.net.TrafficStats
+import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,224 +18,352 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import kotlin.math.log10
+import kotlin.math.roundToInt
 
-private val green = Color(0xFF12B76A)
+private val Sun = Color(0xFFFFC53D)
+private val SunLine = Color(0xFF8A4B00)
 
 @Composable
-private fun CardBox(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun CardBox(
+    modifier: Modifier,
+    onClick: () -> Unit,
+    value: String,
+    label: String,
+    picture: DrawScope.() -> Unit
+) {
     Column(
-        modifier.height(96.dp).glass(24).padding(8.dp),
+        modifier.height(108.dp).homeGlass(24).clickable(onClick = onClick).padding(6.dp),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        content = content
-    )
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Canvas(Modifier.size(64.dp, 52.dp), onDraw = picture)
+        Text(value, color = Plum, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(label, color = Plum, fontSize = 11.sp, maxLines = 1)
+    }
+}
+
+// ---------- मौसम ----------
+
+private class Weather(val temp: Int, val code: Int)
+
+// बार-बार internet से न माँगें, 15 मिनट तक यही
+private object WeatherCache {
+    var value: Weather? = null
+    var time = 0L
+}
+
+private fun locationAllowed(context: Context) =
+    context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+
+private fun loadWeather(context: Context, onDone: (Weather?) -> Unit) {
+    NeviaOutside.run(context, "weather here") { answer ->
+        // जवाब में "current={...}" वाली लाइन से तापमान पढ़ते हैं
+        val weather = runCatching {
+            val json = JSONObject(answer.substringAfter("current=").substringBefore('\n'))
+            Weather(json.getDouble("temperature_2m").roundToInt(), json.getInt("weather_code"))
+        }.getOrNull()
+        if (weather != null) {
+            WeatherCache.value = weather
+            WeatherCache.time = System.currentTimeMillis()
+        }
+        onDone(weather)
+    }
+}
+
+private fun weatherName(code: Int, night: Boolean) = when (code) {
+    0, 1 -> if (night) "Clear" else "Sunny"
+    2, 3 -> "Cloudy"
+    45, 48 -> "Fog"
+    in 51..67, in 80..82 -> "Rain"
+    in 71..77, 85, 86 -> "Snow"
+    in 95..99 -> "Storm"
+    else -> "Weather"
 }
 
 @Composable
-fun BatteryCard(modifier: Modifier) {
+fun WeatherCard(modifier: Modifier) {
     val context = LocalContext.current
-    var percent by remember { mutableStateOf(-1) }
-    var charging by remember { mutableStateOf(false) }
+    var weather by remember { mutableStateOf(WeatherCache.value) }
+    var loading by remember { mutableStateOf(false) }
+    var allowed by remember { mutableStateOf(locationAllowed(context)) }
 
-    DisposableEffect(Unit) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context?, intent: Intent?) {
-                if (intent == null) return
-                val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                val max = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-                if (level >= 0 && max > 0) percent = level * 100 / max
-                val state = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-                charging = state == BatteryManager.BATTERY_STATUS_CHARGING ||
-                    state == BatteryManager.BATTERY_STATUS_FULL
-            }
+    fun refresh() {
+        if (loading) return
+        loading = true
+        loadWeather(context) {
+            if (it != null) weather = it
+            loading = false
         }
-        context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        onDispose { context.unregisterReceiver(receiver) }
     }
 
-    CardBox(modifier) {
-        Canvas(Modifier.size(32.dp, 50.dp)) {
-            val w = size.width
-            val h = size.height
-            val top = h * 0.1f
-            drawRoundRect(
-                DeepPink, Offset(w * 0.3f, 0f), Size(w * 0.4f, top * 1.5f),
-                CornerRadius(3.dp.toPx())
-            )
-            drawRoundRect(
-                DeepPink, Offset(0f, top), Size(w, h - top),
-                CornerRadius(7.dp.toPx()), style = Stroke(2.5.dp.toPx())
-            )
-            val gap = 4.dp.toPx()
-            val full = h - top - gap * 2
-            val fill = full * percent.coerceIn(0, 100) / 100f
-            val color = when {
-                charging -> green
-                percent in 0..20 -> Color(0xFFE5484D)
-                else -> Color(0xFF4C6BFF)
-            }
-            drawRoundRect(
-                color, Offset(gap, h - gap - fill), Size(w - gap * 2, fill),
-                CornerRadius(3.dp.toPx())
-            )
-            if (charging) {
-                val cy = top + (h - top) / 2
-                val s = w * 0.3f
-                val bolt = Path().apply {
-                    moveTo(w / 2 + s * 0.3f, cy - s * 1.4f)
-                    lineTo(w / 2 - s, cy + s * 0.2f)
-                    lineTo(w / 2, cy + s * 0.2f)
-                    lineTo(w / 2 - s * 0.3f, cy + s * 1.4f)
-                    lineTo(w / 2 + s, cy - s * 0.2f)
-                    lineTo(w / 2, cy - s * 0.2f)
-                    close()
-                }
-                drawPath(bolt, Color.White)
-                drawPath(bolt, Plum, style = Stroke(1.dp.toPx()))
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            if (percent < 0) "--" else "$percent%",
-            color = Plum, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold
-        )
+    val permission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        allowed = locationAllowed(context)
+        if (allowed) refresh()
     }
-}
 
-@Composable
-fun NetworkCard(modifier: Modifier) {
-    val net = rememberNetworkStatus()
-    val offline = net.label == "Offline"
+    LaunchedEffect(allowed) {
+        while (allowed) {
+            if (System.currentTimeMillis() - WeatherCache.time > 900_000) refresh()
+            else weather = WeatherCache.value
+            delay(60_000)
+        }
+    }
 
-    CardBox(modifier) {
-        Box(Modifier.size(84.dp, 60.dp)) {
-            Canvas(Modifier.size(52.dp, 44.dp).align(Alignment.TopCenter)) {
-                val faded = DeepPink.copy(alpha = 0.2f)
-                fun color(i: Int) = when {
-                    net.level < 0 -> DeepPink.copy(alpha = 0.45f)
-                    i <= net.level -> DeepPink
-                    else -> faded
-                }
-                if (net.isWifi) {
-                    val center = Offset(size.width / 2, size.height * 0.88f)
-                    drawCircle(color(1), 4.dp.toPx(), center)
-                    for (i in 2..4) {
-                        val r = (i - 1) * 11.dp.toPx()
-                        drawArc(
-                            color(i), 225f, 90f, false,
-                            Offset(center.x - r, center.y - r), Size(r * 2, r * 2),
-                            style = Stroke(5.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                    }
-                } else {
-                    val bar = size.width / 7
-                    for (i in 1..4) {
-                        val barHeight = size.height * i / 4
-                        drawRoundRect(
-                            color(i),
-                            Offset((i - 1) * bar * 2, size.height - barHeight),
-                            Size(bar, barHeight), CornerRadius(bar / 2)
-                        )
-                    }
-                }
-            }
-            if (offline) {
-                Text(
-                    "Offline", color = Plum, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.BottomCenter)
+    val motion = rememberInfiniteTransition(label = "weather")
+    val spin by motion.animateFloat(
+        0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "sun"
+    )
+    val drift by motion.animateFloat(
+        -1f, 1f, infiniteRepeatable(tween(2200), RepeatMode.Reverse), label = "cloud"
+    )
+    val hour = LocalTime.now().hour
+    val night = hour >= 19 || hour < 6
+    val code = weather?.code ?: 0
+
+    CardBox(
+        modifier,
+        onClick = {
+            if (allowed) refresh()
+            else permission.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                    Manifest.permission.ACCESS_FINE_LOCATION
                 )
-            } else {
-                // reference जैसा: नीचे दाईं तरफ़ गोले में 5G / 4G
-                Box(
-                    Modifier.align(Alignment.BottomEnd).size(34.dp)
-                        .background(DeepPink, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        net.label, color = Color.White, maxLines = 1,
-                        fontSize = if (net.label.length > 2) 9.sp else 13.sp,
-                        fontWeight = FontWeight.ExtraBold
+            )
+        },
+        value = weather?.let { "${it.temp}°C" } ?: "--°",
+        label = when {
+            !allowed -> "दबाकर चालू करें"
+            weather != null -> weatherName(code, night)
+            loading -> "Loading..."
+            else -> "फिर दबाएँ"
+        }
+    ) {
+        val c = Offset(size.width * 0.4f, size.height * 0.4f)
+        val r = size.height * 0.24f
+        if (night) {
+            drawCircle(Color(0xFFB9B0FF), r, c)
+        } else {
+            rotate(spin, c) {
+                for (i in 0 until 8) rotate(i * 45f, c) {
+                    drawLine(
+                        Sun, Offset(c.x, c.y - r - 3.dp.toPx()), Offset(c.x, c.y - r - 7.dp.toPx()),
+                        3.dp.toPx(), StrokeCap.Round
                     )
                 }
             }
+            drawCircle(Sun, r, c)
+        }
+        // हँसता चेहरा
+        val eye = 1.6.dp.toPx()
+        val face = if (night) Color(0xFF2A1E6B) else SunLine
+        drawCircle(face, eye, Offset(c.x - r * 0.35f, c.y - r * 0.2f))
+        drawCircle(face, eye, Offset(c.x + r * 0.35f, c.y - r * 0.2f))
+        drawArc(
+            face, 20f, 140f, false, Offset(c.x - r * 0.45f, c.y - r * 0.35f),
+            Size(r * 0.9f, r * 0.8f), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round)
+        )
+        // बादल
+        if (code >= 2) {
+            val x = size.width * 0.6f + drift * 3.dp.toPx()
+            val y = size.height * 0.68f
+            drawCircle(Color.White, size.height * 0.17f, Offset(x - size.width * 0.12f, y))
+            drawCircle(Color.White, size.height * 0.24f, Offset(x + size.width * 0.04f, y - size.height * 0.07f))
+            drawCircle(Color.White, size.height * 0.16f, Offset(x + size.width * 0.21f, y + size.height * 0.02f))
+            drawRoundRect(
+                Color.White, Offset(x - size.width * 0.2f, y), Size(size.width * 0.5f, size.height * 0.18f),
+                CornerRadius(size.height * 0.09f)
+            )
+        }
+        // बारिश
+        if (code in 51..67 || code in 80..99) {
+            for (i in 0..2) {
+                val x = size.width * (0.5f + i * 0.14f)
+                val y = size.height * 0.88f + drift * 2.dp.toPx()
+                drawLine(
+                    Color(0xFF4C9BFF), Offset(x, y), Offset(x - 2.dp.toPx(), y + 5.dp.toPx()),
+                    2.dp.toPx(), StrokeCap.Round
+                )
+            }
         }
     }
 }
 
-// एक धड़कन का आकार (x: 0 से 1, y: -1 से 1)
-private val beat = listOf(
-    0f to 0f, 0.3f to 0f, 0.4f to 0.35f, 0.5f to -1f,
-    0.6f to 0.8f, 0.7f to 0f, 1f to 0f
-)
+// ---------- internet speed ----------
 
-private fun ecg(t: Float): Float {
-    val i = beat.indexOfFirst { it.first >= t }.coerceAtLeast(1)
-    val (x1, y1) = beat[i - 1]
-    val (x2, y2) = beat[i]
-    return y1 + (y2 - y1) * (t - x1) / (x2 - x1)
+// इस समय आ रहे data की रफ़्तार, अलग से data खर्च नहीं होता
+@Composable
+private fun rememberSpeed(): Float {
+    var mbps by remember { mutableStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var bytes = TrafficStats.getTotalRxBytes()
+        var time = SystemClock.elapsedRealtime()
+        while (true) {
+            delay(1500)
+            val newBytes = TrafficStats.getTotalRxBytes()
+            val newTime = SystemClock.elapsedRealtime()
+            if (bytes >= 0 && newBytes >= bytes && newTime > time) {
+                mbps = (newBytes - bytes) * 8f / (newTime - time) / 1000f
+            }
+            bytes = newBytes
+            time = newTime
+        }
+    }
+    return mbps
 }
 
 @Composable
-fun PulseCard(modifier: Modifier) {
-    val motion = rememberInfiniteTransition(label = "pulse")
-    val heart by motion.animateFloat(
-        0.88f, 1.12f,
-        infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "heart"
+fun SpeedCard(modifier: Modifier) {
+    val net = rememberNetworkStatus()
+    val mbps = rememberSpeed()
+    // 0 से 100 Mbps, कम speed पर भी सुई हिले
+    val target = (log10(1f + mbps) / 2f).coerceIn(0f, 1f)
+    val level by animateFloatAsState(target, tween(800), label = "needle")
+    val motion = rememberInfiniteTransition(label = "speed")
+    val shake by motion.animateFloat(
+        -2f, 2f, infiniteRepeatable(tween(350), RepeatMode.Reverse), label = "shake"
     )
-    val angle by motion.animateFloat(
-        0f, 360f,
-        infiniteRepeatable(tween(2500, easing = LinearEasing)), label = "ring"
+    val value = when {
+        net.label == "Offline" -> "Offline"
+        mbps >= 10f -> "${mbps.roundToInt()} Mbps"
+        mbps >= 1f -> "${(mbps * 10).roundToInt() / 10f} Mbps"
+        else -> "${(mbps * 1000).roundToInt()} Kbps"
+    }
+
+    CardBox(
+        modifier,
+        onClick = {},
+        value = value,
+        label = if (net.label == "Offline") "Speed" else "${net.label} Speed"
+    ) {
+        val c = Offset(size.width / 2, size.height * 0.82f)
+        val r = size.width * 0.4f
+        val corner = Offset(c.x - r, c.y - r)
+        val box = Size(r * 2, r * 2)
+        drawArc(DeepPink.copy(alpha = 0.22f), 180f, 180f, false, corner, box, style = Stroke(9.dp.toPx()))
+        drawArc(DeepPink, 180f, 180f * level, false, corner, box, style = Stroke(9.dp.toPx()))
+        for (i in 1..4) rotate(i * 36f, c) {
+            drawLine(
+                Color.White, Offset(c.x - r - 5.dp.toPx(), c.y), Offset(c.x - r + 5.dp.toPx(), c.y),
+                1.5.dp.toPx()
+            )
+        }
+        rotate(180f * level + shake, c) {
+            val needle = Path().apply {
+                moveTo(c.x - r * 0.85f, c.y)
+                lineTo(c.x, c.y - 3.dp.toPx())
+                lineTo(c.x, c.y + 3.dp.toPx())
+                close()
+            }
+            drawPath(needle, NeonPink)
+        }
+        drawCircle(DeepPurple, 5.dp.toPx(), c)
+    }
+}
+
+// ---------- Memory ----------
+
+private fun notedToday(context: Context): Int {
+    val today = LocalDate.now()
+    return NeviaMemory.load(context).items.count {
+        Instant.ofEpochMilli(it.id).atZone(ZoneId.systemDefault()).toLocalDate() == today
+    }
+}
+
+@Composable
+fun MemoryCard(modifier: Modifier, onClick: () -> Unit) {
+    val context = LocalContext.current
+    var count by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            count = notedToday(context)
+            delay(2000)
+        }
+    }
+
+    val motion = rememberInfiniteTransition(label = "memory")
+    val beat by motion.animateFloat(
+        0.92f, 1.1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "beat"
     )
-    val move by motion.animateFloat(
-        0f, 1f,
-        infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "ecg"
+    val flow by motion.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "flow"
+    )
+    val twinkle by motion.animateFloat(
+        0.1f, 1f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "twinkle"
     )
 
-    CardBox(modifier) {
-        Canvas(Modifier.size(70.dp, 46.dp)) {
-            val w = size.width
-            val h = size.height
-            val cx = w / 2
-            scale(heart, Offset(cx, h * 0.45f)) {
+    CardBox(modifier, onClick, value = "Memory", label = "$count Noted Today") {
+        val w = size.width
+        val h = size.height
+        val c = Offset(w / 2, h / 2)
+        val half = h * 0.3f
+        // तारों में बहता करंट
+        val dash = floatArrayOf(5.dp.toPx(), 5.dp.toPx())
+        val effect = PathEffect.dashPathEffect(dash, -flow * 10.dp.toPx())
+        for (i in -1..1) {
+            val y = c.y + i * half * 0.6f
+            val end = y + i * h * 0.16f
+            for (side in listOf(-1f, 1f)) {
                 val path = Path().apply {
-                    moveTo(cx, h * 0.8f)
-                    cubicTo(cx - w * 0.38f, h * 0.45f, cx - w * 0.22f, -h * 0.05f, cx, h * 0.25f)
-                    cubicTo(cx + w * 0.22f, -h * 0.05f, cx + w * 0.38f, h * 0.45f, cx, h * 0.8f)
-                    close()
+                    moveTo(c.x + side * half, y)
+                    lineTo(c.x + side * (half + w * 0.1f), y)
+                    lineTo(c.x + side * (half + w * 0.2f), end)
                 }
-                drawPath(path, NeonPink)
+                drawPath(path, DeepPink, style = Stroke(2.dp.toPx(), pathEffect = effect))
             }
-            drawArc(
-                DeepPink, angle, 270f, false,
-                Offset(0f, h * 0.55f), Size(w, h * 0.4f),
-                style = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
-            )
         }
-        Spacer(Modifier.height(4.dp))
-        Canvas(Modifier.fillMaxWidth().height(26.dp)) {
-            val period = size.width / 2
-            val path = Path()
-            var x = 0f
-            while (x <= size.width) {
-                val y = size.height / 2 + ecg((x / period + move) % 1f) * size.height * 0.45f
-                if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
-                x += 2f
+        // धड़कती chip और उसमें दिमाग
+        scale(beat, c) {
+            drawRoundRect(
+                DeepPurple, Offset(c.x - half, c.y - half), Size(half * 2, half * 2),
+                CornerRadius(7.dp.toPx())
+            )
+            drawRoundRect(
+                DeepPink, Offset(c.x - half * 0.75f, c.y - half * 0.75f),
+                Size(half * 1.5f, half * 1.5f), CornerRadius(5.dp.toPx())
+            )
+            val r = half * 0.24f
+            val line = Stroke(1.5.dp.toPx())
+            for (x in listOf(-1f, 1f)) for (y in listOf(-1f, 1f)) {
+                drawCircle(Color.White, r, Offset(c.x + x * r * 0.9f, c.y + y * r * 0.8f), style = line)
             }
-            drawPath(
-                path, NeonPink,
-                style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
+            drawLine(Color.White, Offset(c.x, c.y - r * 1.7f), Offset(c.x, c.y + r * 1.7f), 1.5.dp.toPx())
         }
+        // टिमटिमाते सितारे
+        fun star(at: Offset, r: Float, alpha: Float) {
+            val path = Path().apply {
+                moveTo(at.x, at.y - r)
+                quadraticTo(at.x, at.y, at.x + r, at.y)
+                quadraticTo(at.x, at.y, at.x, at.y + r)
+                quadraticTo(at.x, at.y, at.x - r, at.y)
+                quadraticTo(at.x, at.y, at.x, at.y - r)
+                close()
+            }
+            drawPath(path, NeonPink.copy(alpha = alpha))
+        }
+        star(Offset(w * 0.92f, h * 0.1f), 5.dp.toPx(), twinkle)
+        star(Offset(w * 0.08f, h * 0.9f), 4.dp.toPx(), 1.1f - twinkle)
     }
 }
