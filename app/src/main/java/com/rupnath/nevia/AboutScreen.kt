@@ -33,9 +33,15 @@ fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var showInfo by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
+    var showDeveloper by remember { mutableStateOf(false) }
     BackHandler { if (showInfo) showInfo = false else onBack() }
     if (showGuide) {
         UserGuideScreen(onBack = { showGuide = false })
+        return
+    }
+
+    if (showDeveloper) {
+        MeetDeveloperScreen(onBack = { showDeveloper = false })
         return
     }
 
@@ -78,7 +84,8 @@ fun AboutScreen(onBack: () -> Unit) {
                     Row(
                         Modifier.fillMaxWidth().homeGlass(36)
                             .clickable {
-                                if (i == 1) showInfo = true
+                                if (i == 0) showDeveloper = true
+                                else if (i == 1) showInfo = true
                                 else if (i == 2) showGuide = true
                                 else Toast.makeText(context, "यह हिस्सा जल्द आ रहा है", Toast.LENGTH_SHORT).show()
                             }
@@ -90,7 +97,7 @@ fun AboutScreen(onBack: () -> Unit) {
                         Column {
                             Text(section.title, color = Plum, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                             Text(
-                                if (i == 1 || i == 2) section.about else "${section.about} · जल्द",
+                                if (i <= 2) section.about else "${section.about} · जल्द",
                                 color = SoftText, fontSize = 11.sp
                             )
                         }
