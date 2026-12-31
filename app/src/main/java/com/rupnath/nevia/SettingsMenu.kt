@@ -101,34 +101,26 @@ private fun MenuCard(item: MenuEntry, on: Boolean, onClick: () -> Unit) {
             }
             .border(1.5.dp, Brush.horizontalGradient(listOf(glow, main, second, main)), shape)
             .clickable(onClick = onClick)
-            .padding(start = 5.dp, top = 5.dp, end = 18.dp, bottom = 5.dp),
+            .padding(start = 2.dp, top = 2.dp, end = 18.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // दोहरा गोला
-        Box(Modifier.size(width = 70.dp, height = 58.dp)) {
-            Box(
-                Modifier
-                    .size(58.dp)
-                    .border(2.dp, Brush.horizontalGradient(listOf(glow, Color.Transparent)), CircleShape)
-            )
-            Box(
-                Modifier
-                    .align(Alignment.CenterEnd)
-                    .size(58.dp)
-                    .shadow(8.dp, CircleShape, ambientColor = main, spotColor = main)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(lerp(main, Color.White, 0.3f), lerp(second, Color.Black, 0.2f))
-                        )
+        // एक चमकता गोला, किनारे से सटा
+        Box(
+            Modifier
+                .size(64.dp)
+                .shadow(10.dp, CircleShape, ambientColor = glow, spotColor = glow)
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(lerp(main, Color.White, 0.3f), lerp(second, Color.Black, 0.2f))
                     )
-                    .border(1.5.dp, Color.White.copy(alpha = 0.5f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                MenuIcon(item.id, Modifier.size(32.dp))
-            }
+                )
+                .border(2.dp, Color.White.copy(alpha = 0.6f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            MenuIcon(item.id, Modifier.size(34.dp))
         }
-        Spacer(Modifier.width(18.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(item.title, color = if (on) Color.White else Plum, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Text(item.about, color = if (on) Color.White else SoftText, fontSize = 11.sp, lineHeight = 15.sp)
