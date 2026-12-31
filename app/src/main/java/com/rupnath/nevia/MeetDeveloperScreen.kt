@@ -44,7 +44,7 @@ private val DevMuted = Color(0xFFC9C2EA)
 private val CardBg = Color(0xFF17122B)
 private val CardBorder = Color(0xFF3B2D63)
 private val AccentBar = Color(0xFF7C4DFF)
-private const val NEVIA_VERSION = "0.5"
+private const val NEVIA_VERSION = "0.1"
 private const val SUPPORT_EMAIL = "teamneviaai@gmail.com"
 
 @Composable
