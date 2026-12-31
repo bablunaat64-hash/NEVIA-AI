@@ -35,6 +35,7 @@ fun AboutScreen(onBack: () -> Unit) {
     var showGuide by remember { mutableStateOf(false) }
     var showDeveloper by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
+    var showWhatsNew by remember { mutableStateOf(false) }
     BackHandler { if (showInfo) showInfo = false else onBack() }
     if (showGuide) {
         UserGuideScreen(onBack = { showGuide = false })
@@ -48,6 +49,11 @@ fun AboutScreen(onBack: () -> Unit) {
 
     if (showHelp) {
         HelpScreen(onBack = { showHelp = false })
+        return
+    }
+
+    if (showWhatsNew) {
+        WhatsNewScreen(onBack = { showWhatsNew = false })
         return
     }
 
@@ -87,14 +93,18 @@ fun AboutScreen(onBack: () -> Unit) {
 
             if (!showInfo) {
                 sections.forEachIndexed { i, section ->
+                    val comingSoon = i == 4 || i == 6
                     Row(
                         Modifier.fillMaxWidth().homeGlass(36)
                             .clickable {
-                                if (i == 0) showDeveloper = true
-                                else if (i == 1) showInfo = true
-                                else if (i == 2) showGuide = true
-                                else if (i == 3) showHelp = true
-                                else Toast.makeText(context, "यह हिस्सा जल्द आ रहा है", Toast.LENGTH_SHORT).show()
+                                when (i) {
+                                    0 -> showDeveloper = true
+                                    1 -> showInfo = true
+                                    2 -> showGuide = true
+                                    3 -> showHelp = true
+                                    5 -> showWhatsNew = true
+                                    else -> Toast.makeText(context, "यह हिस्सा जल्द आ रहा है", Toast.LENGTH_SHORT).show()
+                                }
                             }
                             .padding(start = 3.dp, top = 3.dp, end = 16.dp, bottom = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -104,7 +114,7 @@ fun AboutScreen(onBack: () -> Unit) {
                         Column {
                             Text(section.title, color = Plum, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                             Text(
-                                if (i <= 3) section.about else "${section.about} · जल्द",
+                                if (comingSoon) "${section.about} · जल्द" else section.about,
                                 color = SoftText, fontSize = 11.sp
                             )
                         }
