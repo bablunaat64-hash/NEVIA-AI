@@ -34,6 +34,7 @@ fun AboutScreen(onBack: () -> Unit) {
     var showInfo by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
     var showDeveloper by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
     BackHandler { if (showInfo) showInfo = false else onBack() }
     if (showGuide) {
         UserGuideScreen(onBack = { showGuide = false })
@@ -42,6 +43,11 @@ fun AboutScreen(onBack: () -> Unit) {
 
     if (showDeveloper) {
         MeetDeveloperScreen(onBack = { showDeveloper = false })
+        return
+    }
+
+    if (showHelp) {
+        HelpScreen(onBack = { showHelp = false })
         return
     }
 
@@ -87,6 +93,7 @@ fun AboutScreen(onBack: () -> Unit) {
                                 if (i == 0) showDeveloper = true
                                 else if (i == 1) showInfo = true
                                 else if (i == 2) showGuide = true
+                                else if (i == 3) showHelp = true
                                 else Toast.makeText(context, "यह हिस्सा जल्द आ रहा है", Toast.LENGTH_SHORT).show()
                             }
                             .padding(start = 3.dp, top = 3.dp, end = 16.dp, bottom = 3.dp),
@@ -97,7 +104,7 @@ fun AboutScreen(onBack: () -> Unit) {
                         Column {
                             Text(section.title, color = Plum, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                             Text(
-                                if (i <= 2) section.about else "${section.about} · जल्द",
+                                if (i <= 3) section.about else "${section.about} · जल्द",
                                 color = SoftText, fontSize = 11.sp
                             )
                         }
