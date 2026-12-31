@@ -440,7 +440,7 @@ fun HomeScreen(onKey: () -> Unit) {
                 MenuRow(open)
                 Spacer(Modifier.height(8.dp))
                 if (!cameraOn) {
-                    InfoRow()
+                    InfoRow(onMemory = { open("Yaadein") })
                     Spacer(Modifier.height(12.dp))
                 }
             }
