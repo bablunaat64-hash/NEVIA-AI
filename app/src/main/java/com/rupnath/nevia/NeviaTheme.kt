@@ -35,8 +35,8 @@ object NeviaTheme {
     private const val PREFS = "nevia_theme"
     private const val KEY = "theme_id"
 
-    // पहली बार install पर यही theme (9 = नीली रात)
-    private const val DEFAULT_ID = 9
+    // पहली बार install पर यही theme (0 = Lavender)
+    private const val DEFAULT_ID = 0
 
     // क्रम: primary, accent, soft, background, text, deep,
     // highlight, border, softText, shadow, cardTop, cardBottom
