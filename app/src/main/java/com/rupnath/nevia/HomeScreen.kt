@@ -493,6 +493,7 @@ fun HomeScreen(onKey: () -> Unit) {
                 "permissions" -> showPerms = true
                 "advanced" -> showAdvPerms = true
                 "browser" -> showBrowser = true
+                "notes" -> showNotes = true
                 else -> soon(id)
             }
         }
