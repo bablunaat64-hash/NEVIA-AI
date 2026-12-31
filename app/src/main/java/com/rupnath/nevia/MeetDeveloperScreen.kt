@@ -1,7 +1,10 @@
 package com.rupnath.nevia
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -10,10 +13,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -83,7 +92,72 @@ fun MeetDeveloperScreen(onBack: () -> Unit) {
                 "Address: Kekri, Ajmer, Rajasthan, India"
         )
 
+        ConnectWithMe()
+
         DevPhoto("developer_bottom")
+    }
+}
+
+private class Social(
+    val label: String, val link: String, val logo: String, val icon: ImageVector, val color: Color
+)
+
+private val socials = listOf(
+    Social("YouTube", "https://www.youtube.com/@RupnathAILab", "ic_youtube",
+        Icons.Rounded.PlayArrow, Color(0xFFD93025)),
+    Social("Instagram", "https://www.instagram.com/rupnathailab", "ic_instagram",
+        Icons.Rounded.PhotoCamera, Color(0xFFC13584)),
+    Social("Facebook", "https://www.facebook.com/share/1LzTTtpBeo/", "ic_facebook",
+        Icons.Rounded.ThumbUp, Color(0xFF1877F2)),
+    Social("Email", "mailto:teamneviaai@gmail.com", "ic_email",
+        Icons.Rounded.Email, Color(0xFF7C4DFF))
+)
+
+@Composable
+private fun ConnectWithMe() {
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Connect With Me", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            socials.forEach { item ->
+                // drawable में official logo हो तो वही दिखेगा, वरना सादा icon
+                val logo = remember(item.logo) { loadPhoto(context, item.logo) }
+                Column(
+                    Modifier.weight(1f).clip(shape).background(Color(0xFF17122B))
+                        .border(1.dp, Color(0xFF3B2D63), shape)
+                        .clickable { openLink(context, item.link) }
+                        .padding(vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (logo != null) {
+                        Image(logo, item.label, Modifier.size(48.dp))
+                    } else {
+                        Box(
+                            Modifier.size(48.dp).background(item.color, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(item.icon, item.label, Modifier.size(28.dp), tint = Color.White)
+                        }
+                    }
+                    Text(item.label, color = DevMuted, fontSize = 12.sp, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+private fun openLink(context: Context, link: String) {
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.onFailure {
+        Toast.makeText(context, "Link नहीं खुला", Toast.LENGTH_SHORT).show()
     }
 }
 
