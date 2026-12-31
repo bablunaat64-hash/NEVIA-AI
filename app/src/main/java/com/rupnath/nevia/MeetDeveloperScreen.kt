@@ -41,9 +41,9 @@ import androidx.compose.ui.unit.sp
 
 private val DevAccent = Color(0xFFA78BFA)
 private val DevMuted = Color(0xFFC9C2EA)
-private val CardBg = Color(0xFF17122B)
-private val CardBorder = Color(0xFF3B2D63)
-private val AccentBar = Color(0xFF7C4DFF)
+private val DevCardBg = Color(0xFF17122B)
+private val DevBorder = Color(0xFF3B2D63)
+private val DevAccentBar = Color(0xFF7C4DFF)
 private const val NEVIA_VERSION = "0.1"
 private const val SUPPORT_EMAIL = "teamneviaai@gmail.com"
 
@@ -225,7 +225,7 @@ private fun FeatureGrid() {
 private fun FeatureTile(item: FeatureItem, modifier: Modifier) {
     val shape = RoundedCornerShape(20.dp)
     Column(
-        modifier.clip(shape).background(CardBg).border(1.dp, CardBorder, shape).padding(16.dp),
+        modifier.clip(shape).background(DevCardBg).border(1.dp, DevBorder, shape).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(item.icon, null, tint = DevAccent, modifier = Modifier.size(28.dp))
@@ -237,7 +237,7 @@ private fun FeatureTile(item: FeatureItem, modifier: Modifier) {
 @Composable
 private fun GalleryCard(name: String) {
     val shape = RoundedCornerShape(24.dp)
-    Box(Modifier.fillMaxWidth().clip(shape).border(1.dp, CardBorder, shape)) {
+    Box(Modifier.fillMaxWidth().clip(shape).border(1.dp, DevBorder, shape)) {
         DevPhoto(name, Modifier.fillMaxWidth())
     }
 }
@@ -266,8 +266,8 @@ private fun ConnectWithMe() {
             val logo = remember(item.logo) { loadPhoto(context, item.logo) }
             val shape = RoundedCornerShape(18.dp)
             Column(
-                Modifier.weight(1f).clip(shape).background(CardBg)
-                    .border(1.dp, CardBorder, shape)
+                Modifier.weight(1f).clip(shape).background(DevCardBg)
+                    .border(1.dp, DevBorder, shape)
                     .clickable { openLink(context, item.link) }
                     .padding(vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -346,7 +346,7 @@ private fun ContactRow(icon: ImageVector, title: String, onClick: () -> Unit) {
 @Composable
 private fun SectionHeader(title: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(AccentBar))
+        Box(Modifier.width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(DevAccentBar))
         Spacer(Modifier.width(10.dp))
         Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
     }
@@ -354,18 +354,18 @@ private fun SectionHeader(title: String) {
 
 @Composable
 private fun DividerLine() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF3B2D63)))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(DevBorder))
 }
 
 @Composable
 private fun DevPanel(
-    borderColor: Color = CardBorder,
+    borderColor: Color = DevBorder,
     borderWidth: Dp = 1.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(24.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(CardBg)
+        Modifier.fillMaxWidth().clip(shape).background(DevCardBg)
             .border(borderWidth, borderColor, shape).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content
