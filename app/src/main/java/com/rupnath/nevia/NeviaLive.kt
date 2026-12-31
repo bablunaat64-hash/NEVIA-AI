@@ -456,6 +456,7 @@ class NeviaLive(
                     .put(screenStep).put(screenTask).put(scene).put(laugh)
                     .put(calendar).put(google).put(outside).put(video).put(hands)
                     .put(voiceNote)
+                    .put(function("memory", "Remembers things for the user", "command", NeviaMemory.HINT))
             )
         )
     }
@@ -584,7 +585,7 @@ class NeviaLive(
             val needsUnlock = name == "camera" || name == "create_website" ||
                 name == "screen_step" || name == "screen_task" || name == "calendar" ||
                 name == "google" || name == "outside" || name == "video" || name == "hands" ||
-                name == "voice_note"
+                name == "voice_note" || name == "memory"
             if (needsUnlock && !NeviaCode.allowed(context, name)) {
                 respond(ws, call, LOCKED_LINE)
                 continue
@@ -614,6 +615,7 @@ class NeviaLive(
                 "calendar" -> NeviaGoogle.calendar(context, args?.optString("when").orEmpty()) {
                     if (ws === socket) respond(ws, call, it)
                 }
+                "memory" -> respond(ws, call, NeviaMemory.run(context, args?.optString("command").orEmpty()))
                 "voice_note" -> voiceNote(ws, call, args?.optString("name").orEmpty().trim())
                 "camera" -> camera(ws, call, args?.optString("action").orEmpty())
                 "create_website" -> createWebsite(ws, call, args?.optString("request").orEmpty())
@@ -777,6 +779,10 @@ class NeviaLive(
             val waiting = pendingText
             pendingText = ""
             if (waiting.isNotEmpty()) deliver(ws, waiting)
+            else if (!NeviaCode.waiting(context) && NeviaCode.allowed(context, "memory")) {
+                val due = NeviaMemory.reminder(context)
+                if (due.isNotEmpty()) deliver(ws, due)
+            }
         } else {
             fail(ws, "Mic शुरू नहीं हो पाया")
         }
