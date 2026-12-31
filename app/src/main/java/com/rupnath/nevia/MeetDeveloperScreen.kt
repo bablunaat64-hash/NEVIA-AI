@@ -39,20 +39,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val DevAccent = Color(0xFFA78BFA)
-private val DevMuted = Color(0xFFC9C2EA)
-private val DevCardBg = Color(0xFF17122B)
-private val DevBorder = Color(0xFF3B2D63)
-private val DevAccentBar = Color(0xFF7C4DFF)
 private const val NEVIA_VERSION = "0.1"
 private const val SUPPORT_EMAIL = "teamneviaai@gmail.com"
 
+private const val STORY_TEXT =
+    "Hi, I'm Rupnath. I wanted an assistant that understands the way I speak and " +
+        "helps with everyday things on my phone. So I started building NEVIA.\n\n" +
+        "NEVIA can talk with you, remember what matters and help you get things done " +
+        "by voice. It is still growing, and I am improving it step by step.\n\n" +
+        "Thank you for trying NEVIA."
+
 @Composable
 fun MeetDeveloperScreen(onBack: () -> Unit) {
+    val t = NeviaTheme.current
     BackHandler { onBack() }
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF1E1040), Color(0xFF08070D))))
+            .background(Brush.verticalGradient(listOf(t.background, t.soft, t.background)))
             // पीछे वाली screen पर touch न जाए
             .pointerInput(Unit) { detectTapGestures { } }
             .systemBarsPadding()
@@ -65,15 +68,15 @@ fun MeetDeveloperScreen(onBack: () -> Unit) {
             Modifier.fillMaxWidth().clickable { onBack() }.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.ArrowBack, "Back", tint = DevAccent)
+            Icon(Icons.Rounded.ArrowBack, "Back", tint = t.primary)
             Spacer(Modifier.width(12.dp))
-            Text("Meet the Developer", color = DevAccent, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Meet the Developer", color = t.primary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         }
 
         DevPhoto("developer_top", Modifier.fillMaxWidth())
-        Text("RUPNATH", color = DevAccent, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold)
+        Text("RUPNATH", color = t.primary, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold)
         Text(
-            "FOUNDER & DEVELOPER OF NEVIA", color = Color.White, fontSize = 17.sp,
+            "FOUNDER & DEVELOPER OF NEVIA", color = t.text, fontSize = 17.sp,
             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
@@ -84,12 +87,13 @@ fun MeetDeveloperScreen(onBack: () -> Unit) {
         ) {
             AppCard()
             AboutCard()
-            MadeInIndiaCard()
-            SectionHeader("What NEVIA Can Do")
-            FeatureGrid()
+            DevPhotoCard("developer_story")
+            StoryCard()
+            DeveloperInfoCard()
             SectionHeader("Gallery")
             GalleryCard("developer_story")
             GalleryCard("developer_bottom")
+            MadeInIndiaCard()
             SectionHeader("Connect With Me")
             ConnectWithMe()
             SectionHeader("App Information")
@@ -102,6 +106,7 @@ fun MeetDeveloperScreen(onBack: () -> Unit) {
 
 @Composable
 private fun AppCard() {
+    val t = NeviaTheme.current
     val context = LocalContext.current
     // App का logo: drawable में "nevia_logo" नाम की फ़ाइल हो तो वही दिखेगा
     val logo = remember { loadPhoto(context, "nevia_logo") }
@@ -112,7 +117,7 @@ private fun AppCard() {
             } else {
                 Box(
                     Modifier.size(64.dp).clip(RoundedCornerShape(16.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xFF7C4DFF), Color(0xFFD946EF)))),
+                        .background(Brush.verticalGradient(listOf(t.primary, t.accent))),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("N", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
@@ -120,30 +125,55 @@ private fun AppCard() {
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("NEVIA", color = DevAccent, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Dream Big... Build Smart...", color = DevMuted, fontSize = 13.sp)
+                Text("NEVIA", color = t.primary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Dream Big... Build Smart...", color = t.softText, fontSize = 13.sp)
             }
-            Text("v$NEVIA_VERSION", color = DevAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("v$NEVIA_VERSION", color = t.primary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
 private fun AboutCard() {
+    val t = NeviaTheme.current
     DevPanel {
         SectionHeader("About NEVIA")
         Text(
             "NEVIA is an AI-powered voice assistant for Android. It is designed to make everyday " +
                 "phone tasks easier. You can talk or type to your phone, manage tasks, open apps, " +
                 "communicate and get AI help from one place.",
-            color = DevMuted, fontSize = 15.sp, lineHeight = 23.sp
+            color = t.softText, fontSize = 15.sp, lineHeight = 23.sp
         )
     }
 }
 
 @Composable
+private fun StoryCard() {
+    val t = NeviaTheme.current
+    DevPanel {
+        SectionHeader("The story behind NEVIA")
+        Text(STORY_TEXT, color = t.softText, fontSize = 15.sp, lineHeight = 23.sp)
+    }
+}
+
+@Composable
+private fun DeveloperInfoCard() {
+    DevPanel {
+        SectionHeader("About the Developer")
+        InfoRow("Name", "RUPNATH")
+        DividerLine()
+        InfoRow("App", "NEVIA")
+        DividerLine()
+        InfoRow("Role", "Founder & Developer")
+        DividerLine()
+        InfoRow("Address", "Kekri, Ajmer, Rajasthan, India")
+    }
+}
+
+@Composable
 private fun MadeInIndiaCard() {
-    DevPanel(borderColor = Color(0xFF8B5CF6), borderWidth = 2.dp) {
+    val t = NeviaTheme.current
+    DevPanel(borderColor = t.primary, borderWidth = 2.dp) {
         Column(
             Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -152,35 +182,35 @@ private fun MadeInIndiaCard() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IndiaFlag()
                 Spacer(Modifier.width(12.dp))
-                Text("MADE IN INDIA", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Text("MADE IN INDIA", color = t.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             }
             Text(
-                "PROUDLY BUILT IN INDIA", color = Color(0xFF22C55E), fontSize = 12.sp,
+                "PROUDLY BUILT IN INDIA", color = Color(0xFF15803D), fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFF0F2A1C))
+                    .background(Color(0xFFDCFCE7))
                     .border(1.dp, Color(0xFF15803D), RoundedCornerShape(20.dp))
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             )
             DividerLine()
-            Text("RUPNATH", color = DevAccent, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
-            Text("THE MIND BEHIND NEVIA", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("FOUNDER • CREATOR • DEVELOPER", color = DevAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("RUPNATH", color = t.primary, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
+            Text("THE MIND BEHIND NEVIA", color = t.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("FOUNDER • CREATOR • DEVELOPER", color = t.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             DividerLine()
-            Icon(Icons.Rounded.LocationOn, null, tint = DevAccent, modifier = Modifier.size(32.dp))
-            Text("KEKRI", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-            Text("AJMER • RAJASTHAN • INDIA", color = DevAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Icon(Icons.Rounded.LocationOn, null, tint = t.primary, modifier = Modifier.size(32.dp))
+            Text("KEKRI", color = t.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+            Text("AJMER • RAJASTHAN • INDIA", color = t.primary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             DividerLine()
             Text(
-                "DREAM. CREATE. INNOVATE.", color = DevAccent, fontSize = 22.sp,
+                "DREAM. CREATE. INNOVATE.", color = t.primary, fontSize = 22.sp,
                 fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center
             )
             Text(
-                "BUILDING A SMARTER FUTURE WITH NEVIA AI", color = Color.White, fontSize = 14.sp,
+                "BUILDING A SMARTER FUTURE WITH NEVIA AI", color = t.text, fontSize = 14.sp,
                 fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
             )
             Text(
-                "ONE VISION • ONE CREATION • ENDLESS POSSIBILITIES", color = DevMuted, fontSize = 11.sp,
+                "ONE VISION • ONE CREATION • ENDLESS POSSIBILITIES", color = t.softText, fontSize = 11.sp,
                 textAlign = TextAlign.Center
             )
         }
@@ -196,50 +226,18 @@ private fun IndiaFlag() {
     }
 }
 
-private class FeatureItem(val title: String, val subtitle: String, val icon: ImageVector)
-
-private val features = listOf(
-    FeatureItem("Voice chat", "Talk in Hindi and Hinglish", Icons.Rounded.Mic),
-    FeatureItem("Google services", "Gmail, Drive, Calendar and more", Icons.Rounded.Cloud),
-    FeatureItem("Open apps", "Apps and phone controls", Icons.Rounded.Home),
-    FeatureItem("Call and SMS", "Make calls and send messages", Icons.Rounded.Call),
-    FeatureItem("WhatsApp", "Messages and voice notes", Icons.Rounded.Send),
-    FeatureItem("Weather", "Check the weather", Icons.Rounded.WbSunny),
-    FeatureItem("Type chat", "Chat by typing", Icons.Rounded.Edit),
-    FeatureItem("Memory", "Remembers what matters", Icons.Rounded.Favorite)
-)
-
 @Composable
-private fun FeatureGrid() {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        features.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { FeatureTile(it, Modifier.weight(1f)) }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun FeatureTile(item: FeatureItem, modifier: Modifier) {
-    val shape = RoundedCornerShape(20.dp)
-    Column(
-        modifier.clip(shape).background(DevCardBg).border(1.dp, DevBorder, shape).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(item.icon, null, tint = DevAccent, modifier = Modifier.size(28.dp))
-        Text(item.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Text(item.subtitle, color = DevMuted, fontSize = 12.sp, lineHeight = 17.sp)
+private fun DevPhotoCard(name: String) {
+    val t = NeviaTheme.current
+    val shape = RoundedCornerShape(24.dp)
+    Box(Modifier.fillMaxWidth().clip(shape).border(1.dp, t.border, shape)) {
+        DevPhoto(name, Modifier.fillMaxWidth())
     }
 }
 
 @Composable
 private fun GalleryCard(name: String) {
-    val shape = RoundedCornerShape(24.dp)
-    Box(Modifier.fillMaxWidth().clip(shape).border(1.dp, DevBorder, shape)) {
-        DevPhoto(name, Modifier.fillMaxWidth())
-    }
+    DevPhotoCard(name)
 }
 
 private class Social(
@@ -259,6 +257,7 @@ private val socials = listOf(
 
 @Composable
 private fun ConnectWithMe() {
+    val t = NeviaTheme.current
     val context = LocalContext.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         socials.forEach { item ->
@@ -266,8 +265,9 @@ private fun ConnectWithMe() {
             val logo = remember(item.logo) { loadPhoto(context, item.logo) }
             val shape = RoundedCornerShape(18.dp)
             Column(
-                Modifier.weight(1f).clip(shape).background(DevCardBg)
-                    .border(1.dp, DevBorder, shape)
+                Modifier.weight(1f).clip(shape)
+                    .background(Brush.verticalGradient(listOf(t.cardTop, t.cardBottom)))
+                    .border(1.dp, t.border, shape)
                     .clickable { openLink(context, item.link) }
                     .padding(vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -283,7 +283,7 @@ private fun ConnectWithMe() {
                         Icon(item.icon, item.label, Modifier.size(26.dp), tint = Color.White)
                     }
                 }
-                Text(item.label, color = DevMuted, fontSize = 12.sp, maxLines = 1)
+                Text(item.label, color = t.softText, fontSize = 12.sp, maxLines = 1)
             }
         }
     }
@@ -302,11 +302,12 @@ private fun AppInfoCard() {
 
 @Composable
 private fun InfoRow(label: String, value: String) {
+    val t = NeviaTheme.current
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.Top) {
-        Text(label, color = DevMuted, fontSize = 15.sp)
+        Text(label, color = t.softText, fontSize = 15.sp)
         Spacer(Modifier.width(12.dp))
         Text(
-            value, color = Color.White, fontSize = 15.sp, textAlign = TextAlign.End,
+            value, color = t.text, fontSize = 15.sp, textAlign = TextAlign.End,
             modifier = Modifier.weight(1f)
         )
     }
@@ -332,41 +333,47 @@ private fun ContactCard() {
 
 @Composable
 private fun ContactRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+    val t = NeviaTheme.current
     Row(
         Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = DevAccent, modifier = Modifier.size(24.dp))
+        Icon(icon, null, tint = t.primary, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(14.dp))
-        Text(title, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
-        Icon(Icons.Rounded.ChevronRight, null, tint = DevMuted)
+        Text(title, color = t.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Icon(Icons.Rounded.ChevronRight, null, tint = t.softText)
     }
 }
 
 @Composable
 private fun SectionHeader(title: String) {
+    val t = NeviaTheme.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(DevAccentBar))
+        Box(Modifier.width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(t.primary))
         Spacer(Modifier.width(10.dp))
-        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        Text(title, color = t.text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
 @Composable
 private fun DividerLine() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(DevBorder))
+    val t = NeviaTheme.current
+    Box(Modifier.fillMaxWidth().height(1.dp).background(t.border))
 }
 
 @Composable
 private fun DevPanel(
-    borderColor: Color = DevBorder,
+    borderColor: Color? = null,
     borderWidth: Dp = 1.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val t = NeviaTheme.current
     val shape = RoundedCornerShape(24.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(DevCardBg)
-            .border(borderWidth, borderColor, shape).padding(18.dp),
+        Modifier.fillMaxWidth().clip(shape)
+            .background(Brush.verticalGradient(listOf(t.cardTop, t.cardBottom)))
+            .border(borderWidth, borderColor ?: t.border, shape)
+            .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content
     )
