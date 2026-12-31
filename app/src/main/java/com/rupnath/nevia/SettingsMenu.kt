@@ -2,6 +2,7 @@ package com.rupnath.nevia
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,8 +10,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -76,39 +79,160 @@ private fun MenuCard(item: MenuEntry, on: Boolean, onClick: () -> Unit) {
     val theme = NeviaTheme.current
     val main = DeepPink
     val second = DeepPurple
+    val glow = NeonPink
     val fill = if (on) listOf(main, second) else listOf(theme.cardTop, theme.cardBottom)
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 66.dp)
-            .shadow(10.dp, shape, clip = false, ambientColor = main, spotColor = main)
+            .heightIn(min = 68.dp)
+            .shadow(12.dp, shape, clip = false, ambientColor = main, spotColor = main)
             .clip(shape)
             .background(Brush.verticalGradient(fill))
-            .border(1.5.dp, Brush.horizontalGradient(listOf(second, main)), shape)
+            // दाईं तरफ़ तिरछी चमक
+            .drawBehind {
+                val shine = Path().apply {
+                    moveTo(size.width * 0.55f, size.height)
+                    quadraticBezierTo(size.width * 0.75f, size.height * 0.75f, size.width * 0.9f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(size.width, size.height)
+                    close()
+                }
+                drawPath(shine, main.copy(alpha = 0.16f))
+            }
+            .border(1.5.dp, Brush.horizontalGradient(listOf(glow, main, second, main)), shape)
             .clickable(onClick = onClick)
-            .padding(start = 7.dp, top = 7.dp, end = 16.dp, bottom = 7.dp),
+            .padding(start = 5.dp, top = 5.dp, end = 18.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier
-                .size(52.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(lerp(main, Color.White, 0.25f), lerp(second, Color.Black, 0.15f))
+        // दोहरा गोला
+        Box(Modifier.size(width = 70.dp, height = 58.dp)) {
+            Box(
+                Modifier
+                    .size(58.dp)
+                    .border(2.dp, Brush.horizontalGradient(listOf(glow, Color.Transparent)), CircleShape)
+            )
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .size(58.dp)
+                    .shadow(8.dp, CircleShape, ambientColor = main, spotColor = main)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(lerp(main, Color.White, 0.3f), lerp(second, Color.Black, 0.2f))
+                        )
                     )
-                )
-                .border(2.dp, Color.White.copy(alpha = 0.45f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            MenuIcon(item.id, Modifier.size(28.dp))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                MenuIcon(item.id, Modifier.size(32.dp))
+            }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.title, color = if (on) Color.White else Plum, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(item.title, color = if (on) Color.White else Plum, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Text(item.about, color = if (on) Color.White else SoftText, fontSize = 11.sp, lineHeight = 15.sp)
         }
     }
+}
+
+// बहती हुई चमकती लहरें; place = ऊँचाई (0 से 1), shift = 0 से 1
+private fun Modifier.menuWaves(places: List<Float>, one: Color, two: Color, shift: () -> Float): Modifier =
+    drawBehind {
+        val w = size.width
+        places.forEach { place ->
+            repeat(3) { i ->
+                val y = size.height * place + i * 9.dp.toPx()
+                val move = kotlin.math.sin(shift() * 6.283f + i) * 14.dp.toPx()
+                val wave = Path().apply {
+                    moveTo(0f, y)
+                    cubicTo(
+                        w * 0.3f, y - 36.dp.toPx() + move,
+                        w * 0.65f, y + 36.dp.toPx() - move,
+                        w, y - 12.dp.toPx()
+                    )
+                }
+                drawPath(wave, if (i % 2 == 0) one else two, style = Stroke(2.dp.toPx()))
+            }
+        }
+    }
+
+// ऊपर NEVIA, घंटी, Settings वाली पट्टी और "SETTINGS" लाइन
+@Composable
+private fun MenuHeader(
+    shift: () -> Float,
+    query: String,
+    onQuery: (String) -> Unit,
+    onBell: () -> Unit
+) {
+    val theme = NeviaTheme.current
+    val main = DeepPink
+    val second = DeepPurple
+    val glow = NeonPink
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("NEVIA", color = main, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Your Intelligent Phone Companion", color = Plum, fontSize = 12.sp)
+        }
+        Box(
+            Modifier
+                .size(50.dp)
+                .shadow(10.dp, CircleShape, ambientColor = main, spotColor = main)
+                .clip(CircleShape)
+                .background(theme.cardTop)
+                .border(1.5.dp, main, CircleShape)
+                .clickable(onClick = onBell),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Notifications, "Notifications", tint = main, modifier = Modifier.size(28.dp))
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+
+    // Search वाली चमकती पट्टी
+    val banner = RoundedCornerShape(50)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .shadow(14.dp, banner, clip = false, ambientColor = main, spotColor = main)
+            .clip(banner)
+            .background(Brush.horizontalGradient(listOf(theme.cardTop, theme.cardBottom)))
+            .menuWaves(listOf(0.8f), main.copy(alpha = 0.3f), glow.copy(alpha = 0.3f), shift)
+            .border(1.5.dp, Brush.horizontalGradient(listOf(glow, second, main)), banner)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.Search, "खोजें", tint = main, modifier = Modifier.size(32.dp))
+        Spacer(Modifier.width(14.dp))
+        BasicTextField(
+            value = query,
+            onValueChange = onQuery,
+            singleLine = true,
+            textStyle = TextStyle(color = Plum, fontSize = 16.sp),
+            modifier = Modifier.weight(1f),
+            decorationBox = { field ->
+                if (query.isEmpty()) {
+                    Text("Settings me dhundo", color = SoftText, fontSize = 15.sp)
+                }
+                field()
+            }
+        )
+    }
+    Spacer(Modifier.height(16.dp))
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 4.dp, height = 20.dp).clip(CircleShape).background(main))
+        Spacer(Modifier.width(10.dp))
+        Text("SETTINGS", color = Plum, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier.weight(1f).height(2.dp)
+                .background(Brush.horizontalGradient(listOf(main, Color.Transparent)))
+        )
+    }
+    Spacer(Modifier.height(12.dp))
 }
 
 // कोड से बने निशान (24 x 24 के खाने में)
@@ -238,81 +362,42 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
             it.about.contains(query, ignoreCase = true)
     }
 
-    AnimatedVisibility(visible = open, enter = fadeIn(), exit = fadeOut()) {
-        Box(
-            Modifier.fillMaxSize().background(Color(0x66180E66))
-                .pointerInput(Unit) { detectTapGestures { onClose() } }
-        )
-    }
+    // पूरी screen वाला menu: back या बाईं तरफ़ swipe से बंद
     AnimatedVisibility(
         visible = open,
         enter = slideInHorizontally { -it },
         exit = slideOutHorizontally { -it }
     ) {
-        val waveOne = DeepPink.copy(alpha = 0.30f)
-        val waveTwo = DeepPurple.copy(alpha = 0.30f)
+        val theme = NeviaTheme.current
+        val motion = rememberInfiniteTransition(label = "menu")
+        val shift = motion.animateFloat(
+            0f, 1f, infiniteRepeatable(tween(5000, easing = LinearEasing)), label = "wave"
+        )
+        var dragged by remember { mutableStateOf(0f) }
         Column(
             Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(0.82f)
-                .clip(RoundedCornerShape(topEnd = 36.dp, bottomEnd = 36.dp))
-                .background(Brush.verticalGradient(listOf(LightPink, SoftPink)))
-                .drawBehind {
-                    // ऊपर और नीचे चमकती लहरें
-                    val w = size.width
-                    listOf(0.11f, 0.93f).forEach { place ->
-                        repeat(3) { i ->
-                            val y = size.height * place + i * 9.dp.toPx()
-                            val wave = Path().apply {
-                                moveTo(0f, y)
-                                cubicTo(w * 0.3f, y - 36.dp.toPx(), w * 0.65f, y + 36.dp.toPx(), w, y - 12.dp.toPx())
-                            }
-                            drawPath(wave, if (i % 2 == 0) waveOne else waveTwo, style = Stroke(2.dp.toPx()))
-                        }
-                    }
-                }
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(theme.background, theme.soft, theme.background)))
+                .menuWaves(
+                    listOf(0.06f, 0.95f),
+                    DeepPink.copy(alpha = 0.35f),
+                    NeonPink.copy(alpha = 0.35f)
+                ) { shift.value }
                 .pointerInput(Unit) { detectTapGestures { } }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragged = 0f },
+                        onDragEnd = { if (dragged < -80.dp.toPx()) onClose() }
+                    ) { _, amount -> dragged += amount }
+                }
                 .systemBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            Text("NEVIA", color = DeepPink, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Your Intelligent Phone Companion", color = SoftText, fontSize = 13.sp)
-            Spacer(Modifier.height(18.dp))
-
-            // Search box
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(NeviaTheme.current.cardTop)
-                    .border(2.dp, CardBorder, RoundedCornerShape(22.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.Search, "खोजें", tint = DeepPink, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(10.dp))
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = Plum, fontSize = 15.sp),
-                    modifier = Modifier.weight(1f),
-                    decorationBox = { field ->
-                        if (query.isEmpty()) {
-                            Text("Settings me dhundo", color = SoftText.copy(alpha = 0.6f), fontSize = 14.sp)
-                        }
-                        field()
-                    }
-                )
-            }
-            Spacer(Modifier.height(18.dp))
-
-            Text("SETTINGS", color = SoftText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
+            MenuHeader({ shift.value }, query, { query = it }) { onPick("notes") }
             shown.forEach { item ->
                 MenuCard(item, picked == item.id) { picked = item.id }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(9.dp))
             }
         }
     }
