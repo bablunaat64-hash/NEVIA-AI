@@ -1,6 +1,5 @@
 package com.rupnath.nevia
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,7 +34,9 @@ fun AboutScreen(onBack: () -> Unit) {
     var showGuide by remember { mutableStateOf(false) }
     var showDeveloper by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
+    var showPrivacy by remember { mutableStateOf(false) }
     var showWhatsNew by remember { mutableStateOf(false) }
+    var showFeedback by remember { mutableStateOf(false) }
     BackHandler { if (showInfo) showInfo = false else onBack() }
     if (showGuide) {
         UserGuideScreen(onBack = { showGuide = false })
@@ -52,8 +53,18 @@ fun AboutScreen(onBack: () -> Unit) {
         return
     }
 
+    if (showPrivacy) {
+        PrivacyScreen(onBack = { showPrivacy = false })
+        return
+    }
+
     if (showWhatsNew) {
         WhatsNewScreen(onBack = { showWhatsNew = false })
+        return
+    }
+
+    if (showFeedback) {
+        FeedbackScreen(onBack = { showFeedback = false })
         return
     }
 
@@ -93,7 +104,6 @@ fun AboutScreen(onBack: () -> Unit) {
 
             if (!showInfo) {
                 sections.forEachIndexed { i, section ->
-                    val comingSoon = i == 4 || i == 6
                     Row(
                         Modifier.fillMaxWidth().homeGlass(36)
                             .clickable {
@@ -102,8 +112,9 @@ fun AboutScreen(onBack: () -> Unit) {
                                     1 -> showInfo = true
                                     2 -> showGuide = true
                                     3 -> showHelp = true
+                                    4 -> showPrivacy = true
                                     5 -> showWhatsNew = true
-                                    else -> Toast.makeText(context, "यह हिस्सा जल्द आ रहा है", Toast.LENGTH_SHORT).show()
+                                    6 -> showFeedback = true
                                 }
                             }
                             .padding(start = 3.dp, top = 3.dp, end = 16.dp, bottom = 3.dp),
@@ -113,10 +124,7 @@ fun AboutScreen(onBack: () -> Unit) {
                         Spacer(Modifier.width(14.dp))
                         Column {
                             Text(section.title, color = Plum, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-                            Text(
-                                if (comingSoon) "${section.about} · जल्द" else section.about,
-                                color = SoftText, fontSize = 11.sp
-                            )
+                            Text(section.about, color = SoftText, fontSize = 11.sp)
                         }
                     }
                 }
