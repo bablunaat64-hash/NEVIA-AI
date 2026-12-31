@@ -41,11 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val GuideAccent = Color(0xFFA78BFA)
-private val GuideMuted = Color(0xFFB4ADD3)
-private val GuideCard = Color(0xFF17122B)
-private val GuideLine = Color(0xFF3B2D63)
-
 private class GuideStep(val title: String, val say: String, val info: String, val icon: String)
 private class GuideTopic(val title: String, val icon: String, val steps: List<GuideStep>)
 
@@ -123,6 +118,7 @@ private val guideTopics = listOf(
 
 @Composable
 fun UserGuideScreen(onBack: () -> Unit) {
+    val t = NeviaTheme.current
     var open by rememberSaveable { mutableStateOf(-1) }
     fun back() {
         if (open >= 0) {
@@ -136,7 +132,7 @@ fun UserGuideScreen(onBack: () -> Unit) {
 
     Box(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF1E1040), Color(0xFF08070D))))
+            .background(Brush.verticalGradient(listOf(t.background, t.soft, t.background)))
             // पीछे वाली screen पर touch न जाए
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
@@ -145,22 +141,22 @@ fun UserGuideScreen(onBack: () -> Unit) {
                 Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                GuideText("← " + (topic?.title ?: "User Guide"), 26, GuideAccent, true,
+                GuideText("← " + (topic?.title ?: "User Guide"), 26, t.primary, true,
                     Modifier.clickable { back() }.padding(vertical = 6.dp))
                 GuideHero(topic?.icon ?: BOOKMARK, topic?.title ?: "How to use NEVIA",
                     if (topic == null) "Tap a topic to see what to say." else "Follow these steps.")
                 if (topic == null) {
                     guideTopics.forEachIndexed { index, item ->
                         GuideRow(item.icon, Modifier.clickable { open = index }) {
-                            GuideText(item.title, 21, Color.White, true)
+                            GuideText(item.title, 21, t.text, true)
                         }
                     }
                 } else {
                     topic.steps.forEach { step ->
                         GuideRow(step.icon) {
-                            GuideText(step.title, 21, Color.White, true)
-                            if (step.say.isNotEmpty()) GuideText("\"${step.say}\"", 25, Color.White, true)
-                            GuideText(step.info, 17, GuideMuted)
+                            GuideText(step.title, 21, t.text, true)
+                            if (step.say.isNotEmpty()) GuideText("\"${step.say}\"", 25, t.text, true)
+                            GuideText(step.info, 17, t.softText)
                         }
                     }
                 }
@@ -171,31 +167,35 @@ fun UserGuideScreen(onBack: () -> Unit) {
 
 @Composable
 private fun GuideHero(icon: String, title: String, subtitle: String) {
+    val t = NeviaTheme.current
     val shape = RoundedCornerShape(28.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xFF3B1D8A), Color(0xFF1E1145))))
-            .border(1.dp, Color(0xFF6D46D6), shape).padding(22.dp),
+            .background(Brush.linearGradient(listOf(t.primary, t.deep)))
+            .border(1.dp, t.border, shape).padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        GuideIcon(icon, 64, GuideAccent)
+        GuideIcon(icon, 64, Color.White)
         GuideText(title, 28, Color.White, true)
-        GuideText(subtitle, 17, GuideMuted)
+        GuideText(subtitle, 17, Color.White.copy(alpha = 0.8f))
     }
 }
 
 @Composable
 private fun GuideRow(icon: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val t = NeviaTheme.current
     val shape = RoundedCornerShape(24.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(GuideCard).border(1.dp, GuideLine, shape)
+        Modifier.fillMaxWidth().clip(shape)
+            .background(Brush.verticalGradient(listOf(t.cardTop, t.cardBottom)))
+            .border(1.dp, t.border, shape)
             .then(modifier).padding(18.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Box(
             Modifier.size(54.dp).clip(RoundedCornerShape(16.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF5B2FC9)))),
+                .background(Brush.linearGradient(listOf(t.primary, t.deep))),
             contentAlignment = Alignment.Center
         ) { GuideIcon(icon, 28, Color.White) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
