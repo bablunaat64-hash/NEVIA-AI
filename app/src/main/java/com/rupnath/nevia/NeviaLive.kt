@@ -31,6 +31,8 @@ class NeviaLive(
     // NEVIA बोलते-बोलते अब तक का लिखा, Chat में तुरंत दिखाने के लिए
     var onPartial: (String) -> Unit = {}
 
+    var remindOnStart = true
+
     // false हो तो mic नहीं खुलता (Chat से लिखकर पूछना)
     private var listening = true
     private var ready = false
@@ -779,7 +781,7 @@ class NeviaLive(
             val waiting = pendingText
             pendingText = ""
             if (waiting.isNotEmpty()) deliver(ws, waiting)
-            else if (!NeviaCode.waiting(context) && NeviaCode.allowed(context, "memory")) {
+            else if (remindOnStart && !NeviaCode.waiting(context) && NeviaCode.allowed(context, "memory")) {
                 val due = NeviaMemory.reminder(context)
                 if (due.isNotEmpty()) deliver(ws, due)
             }
@@ -797,7 +799,7 @@ class NeviaLive(
             return
         }
         // ऐप की अपनी आवाज़ कोड न मानी जाए, इसलिए तब खाली आवाज़ भेजते हैं
-        val data = if (appSpeaking()) ByteArray(chunk.size) else chunk
+        val data = if (appSpeaking() || NeviaOverlayService.greeting) ByteArray(chunk.size) else chunk
         sendMedia(ws, "audio", data, "audio/pcm;rate=16000")
     }
 
