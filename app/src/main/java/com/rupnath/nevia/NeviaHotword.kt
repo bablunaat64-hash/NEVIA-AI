@@ -47,7 +47,12 @@ class NeviaHotword(
         try {
             val dir = copyModel()
             val keywords = File(dir, "keywords.txt")
-            keywords.writeText(tokens(dir, word(app)) + "\n")
+            // एक ही नाम की कई spelling, ताकि बोलने का अंदाज़ अलग हो तो भी पकड़े
+            val phrases = if (word(app).equals(DEFAULT_WORD, ignoreCase = true)) {
+                // HELLO WORLD सिर्फ़ जाँच के लिए है, बाद में हटेगा
+                listOf("Hey Nevia", "Hey Nevya", "Hey Naviya", "Hey Nivia", "Hay Neveeya", "Hello World")
+            } else listOf(word(app))
+            keywords.writeText(phrases.joinToString("") { tokens(dir, it) + "\n" })
             val path = dir.absolutePath
             val kws = KeywordSpotter(
                 config = KeywordSpotterConfig(
@@ -63,7 +68,7 @@ class NeviaHotword(
                         modelType = "zipformer2"
                     ),
                     keywordsFile = keywords.absolutePath,
-                    keywordsScore = 1.5f,
+                    keywordsScore = 3.0f,
                     keywordsThreshold = threshold(app)
                 )
             )
@@ -87,14 +92,13 @@ class NeviaHotword(
                 if (count < 0) error("Mic पढ़ा नहीं गया")
                 if (count == 0) continue
                 stream.acceptWaveform(FloatArray(count) { buffer[it] / 32768f }, RATE)
-                while (kws.isReady(stream)) {
+                var found = false
+                while (!found && kws.isReady(stream)) {
                     kws.decode(stream)
-                    if (kws.getResult(stream).keyword.isNotBlank()) {
-                        running = false
-                        break
-                    }
+                    found = kws.getResult(stream).keyword.isNotBlank()
                 }
-                if (!running && kws.getResult(stream).keyword.isNotBlank()) {
+                if (found && running) {
+                    running = false
                     main.post { onWake() }
                 }
             }
@@ -165,7 +169,7 @@ class NeviaHotword(
         }
 
         // कम value = आसानी से जागेगी
-        fun threshold(context: Context) = prefs(context).getFloat("threshold", 0.25f)
+        fun threshold(context: Context) = prefs(context).getFloat("threshold", 0.1f)
 
         fun setThreshold(context: Context, value: Float) =
             prefs(context).edit().putFloat("threshold", value).apply()
