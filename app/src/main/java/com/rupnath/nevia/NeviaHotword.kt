@@ -47,13 +47,9 @@ class NeviaHotword(
         try {
             val dir = copyModel()
             val keywords = File(dir, "keywords.txt")
+            val level = level(app)
             // एक ही नाम की कई spelling, ताकि बोलने का अंदाज़ अलग हो तो भी पकड़े
-            val phrases = if (word(app).equals(DEFAULT_WORD, ignoreCase = true)) {
-                listOf(
-                    "Hey Nevia", "Hey Nivea", "Hey Nivia", "Hey Naviya", "Hey Neviya",
-                    "Nivea", "Nevia"
-                )
-            } else listOf(word(app))
+            val phrases = phrases(word(app), level)
             keywords.writeText(
                 phrases.flatMap { tokens(dir, it) }.distinct().joinToString("") { it + "\n" }
             )
@@ -72,8 +68,8 @@ class NeviaHotword(
                         modelType = "zipformer2"
                     ),
                     keywordsFile = keywords.absolutePath,
-                    keywordsScore = 3.0f,
-                    keywordsThreshold = threshold(app)
+                    keywordsScore = SCORES[level - 1],
+                    keywordsThreshold = THRESHOLDS[level - 1]
                 )
             )
             spotter = kws
@@ -91,12 +87,13 @@ class NeviaHotword(
             mic = record
             record.startRecording()
             val buffer = ShortArray(RATE / 10)
+            val gain = GAINS[level - 1]
             while (running) {
                 val count = record.read(buffer, 0, buffer.size)
                 if (count < 0) error("Mic पढ़ा नहीं गया")
                 if (count == 0) continue
                 // धीमी या दूर की आवाज़ को थोड़ा तेज़ करते हैं
-                val sound = FloatArray(count) { (buffer[it] / 16384f).coerceIn(-1f, 1f) }
+                val sound = FloatArray(count) { (buffer[it] / 32768f * gain).coerceIn(-1f, 1f) }
                 stream.acceptWaveform(sound, RATE)
                 var found = false
                 while (!found && kws.isReady(stream)) {
@@ -117,6 +114,19 @@ class NeviaHotword(
             mic?.release()
             spotter?.release()
         }
+    }
+
+    private fun phrases(word: String, level: Int): List<String> {
+        if (!word.contains("nevia", ignoreCase = true)) return listOf(word)
+        val names = listOf("Nevia", "Nivea", "Nivia", "Naviya", "Neviya", "Niviya", "Navia")
+        val full = names.map { word.replace("nevia", it, ignoreCase = true) }
+        // level 3 से सिर्फ़ नाम सुनकर भी, level 5 पर हर spelling अकेले भी
+        val alone = when {
+            level >= 5 -> names
+            level >= 3 -> listOf("Nevia", "Nivea")
+            else -> emptyList()
+        }
+        return (full + alone).distinct()
     }
 
     // assets की model फ़ाइलें फ़ोन के storage में
@@ -177,10 +187,14 @@ class NeviaHotword(
             prefs(context).edit().putString("word", clean.ifEmpty { DEFAULT_WORD }).apply()
         }
 
-        // कम value = आसानी से जागेगी
-        fun threshold(context: Context) = prefs(context).getFloat("threshold", 0.1f)
+        // 1 = कम, 5 = सबसे ज़्यादा आसानी से जागेगी
+        fun level(context: Context) = prefs(context).getInt("level", 4).coerceIn(1, 5)
 
-        fun setThreshold(context: Context, value: Float) =
-            prefs(context).edit().putFloat("threshold", value).apply()
+        fun setLevel(context: Context, value: Int) =
+            prefs(context).edit().putInt("level", value.coerceIn(1, 5)).apply()
+
+        private val THRESHOLDS = floatArrayOf(0.15f, 0.1f, 0.06f, 0.035f, 0.015f)
+        private val SCORES = floatArrayOf(2.5f, 3.0f, 3.5f, 4.0f, 4.5f)
+        private val GAINS = floatArrayOf(1.5f, 2.0f, 3.0f, 4.0f, 5.0f)
     }
 }
