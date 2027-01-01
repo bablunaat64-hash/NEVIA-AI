@@ -49,10 +49,9 @@ class NeviaHotword(
             val keywords = File(dir, "keywords.txt")
             // एक ही नाम की कई spelling, ताकि बोलने का अंदाज़ अलग हो तो भी पकड़े
             val phrases = if (word(app).equals(DEFAULT_WORD, ignoreCase = true)) {
-                // HELLO WORLD सिर्फ़ जाँच के लिए है, बाद में हटेगा
                 listOf(
                     "Hey Nevia", "Hey Nivea", "Hey Nivia", "Hey Naviya", "Hey Neviya",
-                    "Nivea", "Nevia", "Hello World"
+                    "Nivea", "Nevia"
                 )
             } else listOf(word(app))
             keywords.writeText(
