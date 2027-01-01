@@ -12,10 +12,12 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.util.Locale
 
 // HomeScreen और service के बीच पुल
 object NeviaBridge {
@@ -105,6 +107,7 @@ class NeviaOverlayService : Service() {
     private var tries = 0
     private var stateSince = 0L
     private var byeHeard = false
+    private var greeter: TextToSpeech? = null
 
     // हर सेकंड देखती है कि अब सोना है या नहीं
     private val idleCheck = object : Runnable {
@@ -125,6 +128,14 @@ class NeviaOverlayService : Service() {
     private fun wakeOn() = TEST_WAKE || NeviaHotword.enabled(this)
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    // "जी बॉस" पहले से तैयार रखते हैं, ताकि जागते ही बोले
+    override fun onCreate() {
+        super.onCreate()
+        greeter = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) greeter?.language = Locale("hi", "IN")
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
@@ -189,6 +200,8 @@ class NeviaOverlayService : Service() {
             onWake = {
                 if (hotword != null && !liveOn) {
                     foreground(sleeping = false)
+                    // छोटा रखा है, ताकि Live का mic खुलने से पहले पूरा हो जाए
+                    greeter?.speak("जी बॉस", TextToSpeech.QUEUE_FLUSH, null, "wake")
                     begin()
                 }
             },
@@ -294,6 +307,8 @@ class NeviaOverlayService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         stopHotword()
+        greeter?.shutdown()
+        greeter = null
         live?.stop()
         live = null
         liveOn = false
