@@ -46,11 +46,10 @@ private class MenuEntry(val id: String, val title: String, val about: String)
 private val menuEntries = listOf(
     MenuEntry("about", "About NEVIA AI", "ऐप, developer और मदद"),
     MenuEntry("key", "API Key", "Gemini key डालें या बदलें"),
-    MenuEntry("voice", "आवाज़", "NEVIA की आवाज़ चुनें"),
+    MenuEntry("wake", "Wake Word", "नाम लेकर NEVIA को बुलाएँ"),
     MenuEntry("permissions", "Permissions", "Phone की इजाज़तें"),
     MenuEntry("advanced", "एडवांस परमिशन", "Accessibility, battery और बाकी खास इजाज़तें"),
     MenuEntry("unlock", "Voice Unlock", "आवाज़ से फ़ोन लॉक और अनलॉक"),
-    MenuEntry("myvoice", "जगाने वाले शब्द", "\"सुनो\" और \"मेरा काम करो\""),
     MenuEntry("theme", "Theme", "रंग और design बदलें")
 )
 
@@ -258,19 +257,13 @@ private fun MenuIcon(id: String, modifier: Modifier) {
                 seg(16f, 7f, 19f, 10f)
                 seg(18.5f, 4.5f, 21f, 7f)
             }
-            "voice" -> {
-                val speaker = Path().apply {
-                    moveTo(3f * u, 9f * u)
-                    lineTo(7f * u, 9f * u)
-                    lineTo(12f * u, 5f * u)
-                    lineTo(12f * u, 19f * u)
-                    lineTo(7f * u, 15f * u)
-                    lineTo(3f * u, 15f * u)
-                    close()
-                }
-                drawPath(speaker, white, style = line)
-                arc(7.5f, 7.5f, 9f, -50f, 100f)
-                arc(3.5f, 3.5f, 17f, -50f, 100f)
+            // mic और दोनों तरफ़ आवाज़ की लहरें
+            "wake" -> {
+                box(9f, 4f, 6f, 10f, 3f)
+                arc(6.5f, 5.5f, 11f, 0f, 180f)
+                seg(12f, 16.5f, 12f, 20f)
+                seg(3f, 8f, 3f, 13f)
+                seg(21f, 8f, 21f, 13f)
             }
             "permissions" -> {
                 val shield = Path().apply {
@@ -302,12 +295,6 @@ private fun MenuIcon(id: String, modifier: Modifier) {
                 dot(12f, 15.5f, 1.4f)
                 seg(12f, 16f, 12f, 17.5f)
             }
-            "myvoice" -> {
-                box(9f, 3f, 6f, 11f, 3f)
-                arc(5f, 4f, 14f, 0f, 180f)
-                seg(12f, 18f, 12f, 21f)
-                seg(8.5f, 21f, 15.5f, 21f)
-            }
             "theme" -> {
                 ring(12f, 12f, 9f)
                 dot(8f, 10f, 1.4f)
@@ -325,14 +312,14 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
     var picked by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var showUnlock by remember { mutableStateOf(false) }
-    var showMyVoice by remember { mutableStateOf(false) }
+    var showWake by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var showTheme by remember { mutableStateOf(false) }
 
     // अंदर वाली screen और menu दोनों साथ बंद होते हैं
     val closeAll: () -> Unit = {
         showUnlock = false
-        showMyVoice = false
+        showWake = false
         showTheme = false
         onClose()
     }
@@ -344,13 +331,13 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
         val id = picked ?: return@LaunchedEffect
         delay(180L)
         picked = null
-        // इन तीन screen के पीछे menu खुला रहता है, ताकि लड़की छिपी रहे
+        // इन screen के पीछे menu खुला रहता है, ताकि लड़की छिपी रहे
         if (id == "about") {
             showAbout = true
         } else if (id == "unlock") {
             showUnlock = true
-        } else if (id == "myvoice") {
-            showMyVoice = true
+        } else if (id == "wake") {
+            showWake = true
         } else if (id == "theme") {
             showTheme = true
         } else {
@@ -409,9 +396,9 @@ fun SettingsMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
             VoiceUnlockScreen(onBack = closeAll)
         }
     }
-    if (showMyVoice) {
+    if (showWake) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
-            MyVoiceScreen(onBack = closeAll)
+            WakeWordScreen(onBack = closeAll)
         }
     }
     if (showAbout) {
