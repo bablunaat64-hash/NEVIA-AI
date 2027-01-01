@@ -27,20 +27,26 @@ object NeviaWake {
         "डीएक्टिवेट", "deactivate"
     )
 
-    // "बाद में बात करते हैं" जैसी छोटी बात हो तो true
-    fun isBye(said: String): Boolean {
-        val text = said.lowercase()
-        return text.length < 70 && byeWords.any { text.contains(it) }
+    // बंद होने वाली बात सुनते ही service को बताते हैं
+    @Volatile
+    var onBye: (() -> Unit)? = null
+    private val recent = StringBuilder()
+
+    private fun checkBye(piece: String) {
+        recent.append(piece.lowercase())
+        if (recent.length > 60) recent.delete(0, recent.length - 60)
+        if (byeWords.any { recent.contains(it) }) {
+            recent.clear()
+            onBye?.invoke()
+        }
     }
 
     fun touch() {
         lastActivity = System.currentTimeMillis()
     }
 
-    // Switch ON है या नहीं
-    fun needed(context: Context): Boolean =
-        context.getSharedPreferences("nevia_voiceid", Context.MODE_PRIVATE)
-            .getBoolean("only_me", false)
+    // पुराने "सुनो" वाले शब्द हटा दिए गए हैं, अब wake word ही जगाता है
+    fun needed(context: Context): Boolean = false
 
     fun isAwake(context: Context): Boolean =
         !needed(context) || System.currentTimeMillis() < until
@@ -49,6 +55,7 @@ object NeviaWake {
     @Synchronized
     fun hear(context: Context, piece: String): Boolean {
         touch()
+        checkBye(piece)
         if (!needed(context)) return true
         if (System.currentTimeMillis() < until) {
             keepAwake()
@@ -78,5 +85,6 @@ object NeviaWake {
     fun sleep() {
         until = 0L
         heard.clear()
+        recent.clear()
     }
 }
