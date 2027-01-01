@@ -12,12 +12,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import java.util.Locale
 
 // HomeScreen और service के बीच पुल
 object NeviaBridge {
@@ -30,10 +28,9 @@ class NeviaOverlayService : Service() {
         private const val CHANNEL = "nevia_live"
         private const val ACTION_STOP = "STOP"
         private const val MAX_RETRY = 3
+        private const val ACTION_SLEEP = "SLEEP"
         private const val IDLE_MS = 35_000L
-
-        // Settings वाला button बनने तक test के लिए चालू
-        private const val TEST_WAKE = true
+        private const val GREETING = "सिर्फ़ इतना बोलिए: जी बॉस, बोलिए"
 
         @Volatile var running = false
             private set
@@ -67,6 +64,17 @@ class NeviaOverlayService : Service() {
             } catch (e: Exception) {
                 endChat()
                 Toast.makeText(context, "Live शुरू नहीं हुई", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        // Settings में switch या शब्द बदलने पर
+        fun applyWake(context: Context) {
+            if (NeviaHotword.enabled(context)) {
+                context.startForegroundService(
+                    Intent(context, NeviaOverlayService::class.java).setAction(ACTION_SLEEP)
+                )
+            } else if (!liveOn) {
+                instance?.shutDown()
             }
         }
 
@@ -106,8 +114,6 @@ class NeviaOverlayService : Service() {
     private var hotword: NeviaHotword? = null
     private var tries = 0
     private var stateSince = 0L
-    private var byeHeard = false
-    private var greeter: TextToSpeech? = null
 
     // हर सेकंड देखती है कि अब सोना है या नहीं
     private val idleCheck = object : Runnable {
@@ -118,28 +124,19 @@ class NeviaOverlayService : Service() {
                 stateSince = now
             }
             val quiet = now - maxOf(stateSince, NeviaWake.lastActivity)
-            val bye = byeHeard && state == NeviaState.Listening && now - stateSince > 2500
             // नींद आने पर चल रहा phone task बंद नहीं होता
-            if (bye || quiet > IDLE_MS) end(stopTask = false)
+            if (quiet > IDLE_MS) end(stopTask = false)
             else handler.postDelayed(this, 1000)
         }
     }
 
-    private fun wakeOn() = TEST_WAKE || NeviaHotword.enabled(this)
+    private fun wakeOn() = NeviaHotword.enabled(this)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    // "जी बॉस" पहले से तैयार रखते हैं, ताकि जागते ही बोले
-    override fun onCreate() {
-        super.onCreate()
-        greeter = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) greeter?.language = Locale("hi", "IN")
-        }
-    }
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
-            foreground(sleeping = false)
+            foreground(sleeping = intent?.action == ACTION_SLEEP && !liveOn)
         } catch (e: Exception) {
             message = "Live शुरू नहीं हुई"
             endChat()
@@ -150,7 +147,12 @@ class NeviaOverlayService : Service() {
         running = true
         if (intent?.action == ACTION_STOP) {
             // जागी हो तो सो जाए, सोई हो तो पूरी बंद
-            if (liveOn) end() else shutDown()
+            if (liveOn) end() else {
+                NeviaHotword.setEnabled(this, false)
+                shutDown()
+            }
+        } else if (intent?.action == ACTION_SLEEP) {
+            if (!liveOn) sleepListen()
         } else if (!liveOn) begin()
         return START_NOT_STICKY
     }
@@ -200,9 +202,9 @@ class NeviaOverlayService : Service() {
             onWake = {
                 if (hotword != null && !liveOn) {
                     foreground(sleeping = false)
-                    // छोटा रखा है, ताकि Live का mic खुलने से पहले पूरा हो जाए
-                    greeter?.speak("जी बॉस", TextToSpeech.QUEUE_FLUSH, null, "wake")
                     begin()
+                    // Live की अपनी आवाज़ में "जी बॉस"
+                    live?.sendText(GREETING)
                 }
             },
             onError = {
@@ -224,7 +226,6 @@ class NeviaOverlayService : Service() {
         // Chat कभी न खुली हो, तब भी Live की बातें सेव हों
         NeviaBrain.load(this)
         tries = 0
-        byeHeard = false
         liveOn = true
         show(NeviaState.Thinking)
         message = "जुड़ रही हूँ..."
@@ -254,8 +255,8 @@ class NeviaOverlayService : Service() {
                 }
             },
             onLiveText = { role, text ->
-                addChat(role, text)
-                if (role == "user") byeHeard = NeviaWake.isBye(text)
+                // greeting वाला निर्देश Chat में नहीं दिखता
+                if (text != GREETING) addChat(role, text)
             },
             onCreate = {
                 createRequest = it
@@ -266,6 +267,8 @@ class NeviaOverlayService : Service() {
             }
         )
         live?.onPartial = { chatPartial = it }
+        // "बंद हो जाओ" सुनते ही, जवाब का इंतज़ार किए बिना
+        NeviaWake.onBye = { handler.post { if (liveOn) end(stopTask = false) } }
         live?.start(key)
         NeviaWake.keepAwake()
         sendQueued()
@@ -285,7 +288,6 @@ class NeviaOverlayService : Service() {
         live?.stop()
         live = null
         liveOn = false
-        byeHeard = false
         endChat()
         state = if (error.isEmpty()) NeviaState.Idle else NeviaState.Error
         NeviaVoiceLight.hide()
@@ -307,8 +309,6 @@ class NeviaOverlayService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         stopHotword()
-        greeter?.shutdown()
-        greeter = null
         live?.stop()
         live = null
         liveOn = false
