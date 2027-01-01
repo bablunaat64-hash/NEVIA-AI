@@ -21,25 +21,9 @@ object NeviaWake {
         "mera ek kaam karo", "mera kaam karo", "mera kaam karna"
     )
 
-    private val byeWords = listOf(
-        "बाद में बात करते", "baad mein baat karte", "baad me baat karte",
-        "अभी रुक जाओ", "abhi ruk jao", "बंद हो जाओ", "band ho jao",
-        "डीएक्टिवेट", "deactivate"
-    )
-
-    // बंद होने वाली बात सुनते ही service को बताते हैं
+    // बंद होने का फ़ैसला AI करती है (go_to_sleep), तब service को यहाँ से बताते हैं
     @Volatile
     var onBye: (() -> Unit)? = null
-    private val recent = StringBuilder()
-
-    private fun checkBye(piece: String) {
-        recent.append(piece.lowercase())
-        if (recent.length > 60) recent.delete(0, recent.length - 60)
-        if (byeWords.any { recent.contains(it) }) {
-            recent.clear()
-            onBye?.invoke()
-        }
-    }
 
     fun touch() {
         lastActivity = System.currentTimeMillis()
@@ -55,7 +39,6 @@ object NeviaWake {
     @Synchronized
     fun hear(context: Context, piece: String): Boolean {
         touch()
-        checkBye(piece)
         if (!needed(context)) return true
         if (System.currentTimeMillis() < until) {
             keepAwake()
@@ -85,6 +68,5 @@ object NeviaWake {
     fun sleep() {
         until = 0L
         heard.clear()
-        recent.clear()
     }
 }
