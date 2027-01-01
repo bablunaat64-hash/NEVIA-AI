@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -30,7 +31,10 @@ class NeviaOverlayService : Service() {
         private const val MAX_RETRY = 3
         private const val ACTION_SLEEP = "SLEEP"
         private const val IDLE_MS = 35_000L
-        private const val GREETING = "सिर्फ़ इतना बोलिए: जी बॉस, बोलिए"
+
+        // "जी बॉस" की recording बज रही हो तो mic की आवाज़ AI को नहीं जाती
+        @Volatile var greeting = false
+            private set
 
         @Volatile var running = false
             private set
@@ -114,6 +118,7 @@ class NeviaOverlayService : Service() {
     private var hotword: NeviaHotword? = null
     private var tries = 0
     private var stateSince = 0L
+    private var player: MediaPlayer? = null
 
     // हर सेकंड देखती है कि अब सोना है या नहीं
     private val idleCheck = object : Runnable {
@@ -202,9 +207,9 @@ class NeviaOverlayService : Service() {
             onWake = {
                 if (hotword != null && !liveOn) {
                     foreground(sleeping = false)
-                    begin()
-                    // Live की अपनी आवाज़ में "जी बॉस"
-                    live?.sendText(GREETING)
+                    // पहले recording तुरंत बजती है, Live साथ-साथ जुड़ती है
+                    playGreeting()
+                    begin(greet = false)
                 }
             },
             onError = {
@@ -214,7 +219,26 @@ class NeviaOverlayService : Service() {
         ).also { it.start() }
     }
 
-    private fun begin() {
+    private fun playGreeting() {
+        stopGreeting()
+        val sound = MediaPlayer.create(this, R.raw.ji_boss) ?: return
+        player = sound
+        greeting = true
+        sound.setOnCompletionListener { stopGreeting() }
+        sound.setOnErrorListener { _, _, _ ->
+            stopGreeting()
+            true
+        }
+        sound.start()
+    }
+
+    private fun stopGreeting() {
+        player?.release()
+        player = null
+        greeting = false
+    }
+
+    private fun begin(greet: Boolean = true) {
         handler.removeCallbacksAndMessages(null)
         stopHotword()
         val key = NeviaKey.load(this)
@@ -254,10 +278,7 @@ class NeviaOverlayService : Service() {
                     end(error)
                 }
             },
-            onLiveText = { role, text ->
-                // greeting वाला निर्देश Chat में नहीं दिखता
-                if (text != GREETING) addChat(role, text)
-            },
+            onLiveText = { role, text -> addChat(role, text) },
             onCreate = {
                 createRequest = it
                 packageManager.getLaunchIntentForPackage(packageName)?.let { app ->
@@ -267,6 +288,8 @@ class NeviaOverlayService : Service() {
             }
         )
         live?.onPartial = { chatPartial = it }
+        // जागने पर याद दिलाने वाली बात "जी बॉस" के ऊपर न बोले
+        live?.remindOnStart = greet
         // "बंद हो जाओ" सुनते ही, जवाब का इंतज़ार किए बिना
         NeviaWake.onBye = { handler.post { if (liveOn) end(stopTask = false) } }
         live?.start(key)
@@ -285,6 +308,7 @@ class NeviaOverlayService : Service() {
 
     private fun end(error: String = "", stopTask: Boolean = true) {
         handler.removeCallbacksAndMessages(null)
+        stopGreeting()
         live?.stop()
         live = null
         liveOn = false
@@ -309,6 +333,7 @@ class NeviaOverlayService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         stopHotword()
+        stopGreeting()
         live?.stop()
         live = null
         liveOn = false
