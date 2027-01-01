@@ -50,9 +50,14 @@ class NeviaHotword(
             // एक ही नाम की कई spelling, ताकि बोलने का अंदाज़ अलग हो तो भी पकड़े
             val phrases = if (word(app).equals(DEFAULT_WORD, ignoreCase = true)) {
                 // HELLO WORLD सिर्फ़ जाँच के लिए है, बाद में हटेगा
-                listOf("Hey Nevia", "Hey Nevya", "Hey Naviya", "Hey Nivia", "Hay Neveeya", "Hello World")
+                listOf(
+                    "Hey Nevia", "Hey Nivea", "Hey Nivia", "Hey Naviya", "Hey Neviya",
+                    "Nivea", "Nevia", "Hello World"
+                )
             } else listOf(word(app))
-            keywords.writeText(phrases.joinToString("") { tokens(dir, it) + "\n" })
+            keywords.writeText(
+                phrases.flatMap { tokens(dir, it) }.distinct().joinToString("") { it + "\n" }
+            )
             val path = dir.absolutePath
             val kws = KeywordSpotter(
                 config = KeywordSpotterConfig(
@@ -91,7 +96,9 @@ class NeviaHotword(
                 val count = record.read(buffer, 0, buffer.size)
                 if (count < 0) error("Mic पढ़ा नहीं गया")
                 if (count == 0) continue
-                stream.acceptWaveform(FloatArray(count) { buffer[it] / 32768f }, RATE)
+                // धीमी या दूर की आवाज़ को थोड़ा तेज़ करते हैं
+                val sound = FloatArray(count) { (buffer[it] / 16384f).coerceIn(-1f, 1f) }
+                stream.acceptWaveform(sound, RATE)
                 var found = false
                 while (!found && kws.isReady(stream)) {
                     kws.decode(stream)
@@ -128,22 +135,25 @@ class NeviaHotword(
         return dir
     }
 
-    // लिखे हुए शब्द को model के टुकड़ों में बदलना (सबसे लंबा टुकड़ा पहले)
-    private fun tokens(dir: File, phrase: String): String {
+    // model शब्द को टुकड़ों में सुनता है; सही बँटवारा छूटे नहीं, इसलिए कई बँटवारे देते हैं
+    private fun tokens(dir: File, phrase: String): List<String> {
         val known = File(dir, "tokens.txt").readLines().map { it.substringBefore(' ') }.toSet()
-        val result = mutableListOf<String>()
-        for (part in phrase.uppercase().split(" ").filter { it.isNotEmpty() }) {
-            val text = "▁$part"
-            var at = 0
-            while (at < text.length) {
-                var end = text.length
-                while (end > at && text.substring(at, end) !in known) end--
-                require(end > at) { "यह शब्द नहीं समझ आया" }
-                result.add(text.substring(at, end))
-                at = end
+        fun splits(text: String): List<List<String>> {
+            if (text.isEmpty()) return listOf(emptyList())
+            return (text.length downTo 1).flatMap { end ->
+                val piece = text.substring(0, end)
+                if (piece !in known) emptyList()
+                else splits(text.substring(end)).map { listOf(piece) + it }
             }
         }
-        return result.joinToString(" ")
+        var lines = listOf("")
+        for (part in phrase.uppercase().split(" ").filter { it.isNotEmpty() }) {
+            require(part.length <= 12) { "हर शब्द 12 अक्षर तक रखें" }
+            val best = splits("▁$part").sortedBy { it.size }.take(5).map { it.joinToString(" ") }
+            require(best.isNotEmpty()) { "यह शब्द नहीं समझ आया" }
+            lines = lines.flatMap { start -> best.map { "$start $it".trim() } }.take(15)
+        }
+        return lines
     }
 
     companion object {
