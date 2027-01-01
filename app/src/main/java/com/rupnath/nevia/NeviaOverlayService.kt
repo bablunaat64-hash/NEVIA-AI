@@ -28,6 +28,10 @@ class NeviaOverlayService : Service() {
         private const val CHANNEL = "nevia_live"
         private const val ACTION_STOP = "STOP"
         private const val MAX_RETRY = 3
+        private const val IDLE_MS = 35_000L
+
+        // Settings वाला button बनने तक test के लिए चालू
+        private const val TEST_WAKE = true
 
         @Volatile var running = false
             private set
@@ -97,13 +101,34 @@ class NeviaOverlayService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var live: NeviaLive? = null
+    private var hotword: NeviaHotword? = null
     private var tries = 0
+    private var stateSince = 0L
+    private var byeHeard = false
+
+    // हर सेकंड देखती है कि अब सोना है या नहीं
+    private val idleCheck = object : Runnable {
+        override fun run() {
+            if (!liveOn || !wakeOn()) return
+            val now = System.currentTimeMillis()
+            if (state == NeviaState.Speaking || NeviaVoiceNote.recording || NeviaCamera.isOpen) {
+                stateSince = now
+            }
+            val quiet = now - maxOf(stateSince, NeviaWake.lastActivity)
+            val bye = byeHeard && state == NeviaState.Listening && now - stateSince > 2500
+            // नींद आने पर चल रहा phone task बंद नहीं होता
+            if (bye || quiet > IDLE_MS) end(stopTask = false)
+            else handler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun wakeOn() = TEST_WAKE || NeviaHotword.enabled(this)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
-            foreground()
+            foreground(sleeping = false)
         } catch (e: Exception) {
             message = "Live शुरू नहीं हुई"
             endChat()
@@ -112,21 +137,24 @@ class NeviaOverlayService : Service() {
         }
         instance = this
         running = true
-        if (intent?.action == ACTION_STOP) end()
-        else if (!liveOn) begin()
+        if (intent?.action == ACTION_STOP) {
+            // जागी हो तो सो जाए, सोई हो तो पूरी बंद
+            if (liveOn) end() else shutDown()
+        } else if (!liveOn) begin()
         return START_NOT_STICKY
     }
 
-    private fun foreground() {
+    private fun foreground(sleeping: Boolean) {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "NEVIA", NotificationManager.IMPORTANCE_LOW)
         )
         val stop = PendingIntent.getService(
             this, 1, Intent(this, javaClass).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         )
+        val title = if (sleeping) "\"${NeviaHotword.word(this)}\" बोलिए" else "NEVIA सुन रही है"
         val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_nevia)
-            .setContentTitle("NEVIA सुन रही है")
+            .setContentTitle(title)
             .addAction(Notification.Action.Builder(null, "बंद करें", stop).build())
         packageManager.getLaunchIntentForPackage(packageName)?.let {
             builder.setContentIntent(
@@ -142,11 +170,38 @@ class NeviaOverlayService : Service() {
 
     // हालत बदले तो रोशनी भी बदले
     private fun show(new: NeviaState) {
+        if (new != state) stateSince = System.currentTimeMillis()
         state = new
         NeviaVoiceLight.show(new)
     }
 
+    private fun stopHotword() {
+        hotword?.stop()
+        hotword = null
+    }
+
+    // सोई हुई हालत: सिर्फ़ जगाने वाला शब्द सुनना
+    private fun sleepListen() {
+        foreground(sleeping = true)
+        stopHotword()
+        hotword = NeviaHotword(
+            this,
+            onWake = {
+                if (hotword != null && !liveOn) {
+                    foreground(sleeping = false)
+                    begin()
+                }
+            },
+            onError = {
+                Toast.makeText(this, it, Toast.LENGTH_LONG).show()
+                shutDown()
+            }
+        ).also { it.start() }
+    }
+
     private fun begin() {
+        handler.removeCallbacksAndMessages(null)
+        stopHotword()
         val key = NeviaKey.load(this)
         if (key == null) {
             end("Gemini key नहीं मिली")
@@ -156,6 +211,7 @@ class NeviaOverlayService : Service() {
         // Chat कभी न खुली हो, तब भी Live की बातें सेव हों
         NeviaBrain.load(this)
         tries = 0
+        byeHeard = false
         liveOn = true
         show(NeviaState.Thinking)
         message = "जुड़ रही हूँ..."
@@ -184,7 +240,10 @@ class NeviaOverlayService : Service() {
                     end(error)
                 }
             },
-            onLiveText = { role, text -> addChat(role, text) },
+            onLiveText = { role, text ->
+                addChat(role, text)
+                if (role == "user") byeHeard = NeviaWake.isBye(text)
+            },
             onCreate = {
                 createRequest = it
                 packageManager.getLaunchIntentForPackage(packageName)?.let { app ->
@@ -195,7 +254,10 @@ class NeviaOverlayService : Service() {
         )
         live?.onPartial = { chatPartial = it }
         live?.start(key)
+        NeviaWake.keepAwake()
         sendQueued()
+        stateSince = System.currentTimeMillis()
+        handler.postDelayed(idleCheck, 1000)
     }
 
     private fun sendQueued() {
@@ -205,23 +267,33 @@ class NeviaOverlayService : Service() {
         waiting.forEach { session.sendText(it) }
     }
 
-    private fun end(error: String = "") {
+    private fun end(error: String = "", stopTask: Boolean = true) {
         handler.removeCallbacksAndMessages(null)
         live?.stop()
         live = null
         liveOn = false
+        byeHeard = false
         endChat()
         state = if (error.isEmpty()) NeviaState.Idle else NeviaState.Error
         NeviaVoiceLight.hide()
         message = error
-        if (error.isEmpty()) NeviaAgent.stop()
+        if (error.isEmpty() && stopTask) NeviaAgent.stop()
         NeviaBridge.stopLive?.invoke()
+        // mic पूरी तरह छूटने के बाद wake word सुनना शुरू
+        if (wakeOn()) handler.postDelayed({ sleepListen() }, 800)
+        else shutDown()
+    }
+
+    private fun shutDown() {
+        handler.removeCallbacksAndMessages(null)
+        stopHotword()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        stopHotword()
         live?.stop()
         live = null
         liveOn = false
