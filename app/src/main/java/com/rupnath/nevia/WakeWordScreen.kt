@@ -22,6 +22,7 @@ fun WakeWordScreen(onBack: () -> Unit) {
     var on by remember { mutableStateOf(NeviaHotword.enabled(context)) }
     var word by remember { mutableStateOf(NeviaHotword.word(context)) }
     var saved by remember { mutableStateOf("") }
+    var level by remember { mutableStateOf(NeviaHotword.level(context).toFloat()) }
 
     BackHandler(onBack = onBack)
 
@@ -55,6 +56,26 @@ fun WakeWordScreen(onBack: () -> Unit) {
                 }
             )
         }
+        Spacer(Modifier.height(20.dp))
+
+        Text(
+            "Sensitivity: ${level.toInt()} / 5",
+            color = Plum, fontSize = 17.sp, fontWeight = FontWeight.Bold
+        )
+        Slider(
+            value = level,
+            onValueChange = { level = Math.round(it).toFloat() },
+            onValueChangeFinished = {
+                NeviaHotword.setLevel(context, level.toInt())
+                NeviaOverlayService.applyWake(context)
+            },
+            valueRange = 1f..5f,
+            steps = 3
+        )
+        Text(
+            "बढ़ाने पर आसानी से जागेगी, पर बिना बुलाए भी जाग सकती है",
+            color = SoftText, fontSize = 12.sp
+        )
         Spacer(Modifier.height(20.dp))
 
         OutlinedTextField(
